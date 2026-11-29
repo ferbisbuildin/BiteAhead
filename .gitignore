@@ -1,0 +1,10 @@
+.env
+backend/data.db
+server.log
+__pycache__/
+.pytest_cache/
+.claude-flow/
+.remember/
+.swarm/
+backend/.claude-flow/
+backend/.swarm/
