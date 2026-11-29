@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheapest Way</title>
+<style>
+  :root { --ink:#1b1b1b; --mute:#6b6b6b; --line:#e6e3dc; --bg:#faf8f3; --win:#0f7b4b; --acc:#e4572e; }
+  * { box-sizing:border-box } body { margin:0; font:16px/1.45 system-ui, sans-serif; color:var(--ink); background:var(--bg) }
+  main { max-width:980px; margin:0 auto; padding:28px 20px 60px }
+  h1 { font-size:28px; margin:0 0 4px } .sub { color:var(--mute); margin:0 0 22px }
+  form { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px }
+  input, select, button { font:inherit; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#fff }
+  input[name=q] { flex:1 1 260px } button { background:var(--ink); color:#fff; border:0; cursor:pointer }
+  button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line) }
+  button:disabled { opacity:.5; cursor:wait }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:18px; color:var(--mute); font-size:14px }
+  .ok { color:var(--win) } table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top }
+  th { font-size:13px; color:var(--mute); font-weight:600 } td.num { text-align:right; white-space:nowrap }
+  tr.best { background:#eef8f2 } .tag { font-size:12px; color:var(--mute) } .save { font-size:22px; margin:16px 0; color:var(--win) }
+  .err { color:var(--acc); font-size:14px } .coupons { font-size:14px; margin-top:14px } code { background:#f1eee6; padding:1px 5px; border-radius:4px }
+  #cart { margin-top:16px; padding:14px; background:#fff; border:1px solid var(--line); border-radius:10px; display:none }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cheapest Way</h1>
+  <p class="sub">One search, every app, plus the restaurant next door with a parcel rider. Real Swiggy bills; others estimated.</p>
+
+  <form id="login">
+    <input name="name" placeholder="Your name" required aria-label="Your name">
+    <button>Continue</button>
+  </form>
+
+  <section id="app" hidden>
+    <div class="bar">
+      <span id="who"></span>
+      <a id="cf" href="/connect/food">Connect Swiggy Food</a>
+      <a id="ci" href="/connect/im">Connect Instamart</a>
+      <a id="cz" href="/connect/zomato">Connect Zomato</a>
+    </div>
+    <form id="search">
+      <select name="kind" aria-label="What"><option value="food">Food</option><option value="grocery">Grocery</option></select>
+      <input name="q" placeholder="Paneer butter masala" required aria-label="Dish or item">
+      <input name="area" placeholder="Area (Malviya Nagar)" aria-label="Area">
+      <input name="city" value="Jaipur" aria-label="City">
+      <button id="go">Compare</button>
+    </form>
+    <div id="out" aria-live="polite"></div>
+    <div id="cart"></div>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pos = { lat: 26.8549, lng: 75.8243 };
+navigator.geolocation?.getCurrentPosition(p => { pos.lat = p.coords.latitude; pos.lng = p.coords.longitude; });
+const rupee = n => n == null ? "—" : "₹" + Math.round(n);
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || r.statusText);
+  return j;
+}
+
+async function boot(name) {
+  try {
+    const me = await api("/api/me");
+    $("#login").hidden = true; $("#app").hidden = false;
+    $("#who").textContent = name || localStorage.name || "";
+    for (const [id, v] of [["#cf", "food"], ["#ci", "im"], ["#cz", "zomato"]]) if (me.connected[v]) { $(id).textContent = "✓ " + $(id).textContent.replace("Connect ", ""); $(id).className = "ok"; }
+  } catch { $("#login").hidden = false; }
+}
+
+$("#login").onsubmit = async e => {
+  e.preventDefault();
+  const name = e.target.name.value;
+  await api("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+  localStorage.name = name; boot(name);
+};
+
+let rows = [];
+$("#search").onsubmit = async e => {
+  e.preventDefault();
+  const f = new FormData(e.target), go = $("#go");
+  go.disabled = true; go.textContent = "Checking every app…"; $("#out").innerHTML = ""; $("#cart").style.display = "none";
+  try {
+    const d = await api("/api/compare?" + new URLSearchParams({ ...Object.fromEntries(f), ...pos }));
+    rows = d.rows; render(d);
+  } catch (err) { $("#out").innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  go.disabled = false; go.textContent = "Compare";
+};
+
+function render(d) {
+  const priced = d.rows.filter(r => r.total != null);
+  let html = "";
+  if (priced.length > 1) html += `<p class="save">Cheapest: ${rupee(priced[0].total)} — saves ${rupee(priced.at(-1).total - priced[0].total)} vs the priciest option</p>`;
+  html += `<table><thead><tr><th>Where</th><th>What</th><th class="num">Item</th><th class="num">You pay</th><th></th></tr></thead><tbody>`;
+  d.rows.forEach((r, i) => {
+    const act = r.order ? `<button class="ghost" data-i="${i}">Order</button>` : r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">Open</a>` : "";
+    html += `<tr class="${r === priced[0] ? "best" : ""}"><td><b>${esc(r.platform)}</b><div class="tag">${esc(r.restaurant)}${r.km ? " · " + r.km + " km" : ""}${r.rating ? " · ★" + r.rating : ""}</div></td>
+      <td>${esc(r.item)}${r.qty ? ` <span class="tag">${esc(r.qty)}</span>` : ""}${r.note ? `<div class="tag">${esc(r.note)}</div>` : ""}${r.phone ? `<div class="tag">Call: ${esc(r.phone)}</div>` : ""}</td>
+      <td class="num">${rupee(r.item_price)}</td><td class="num"><b>${rupee(r.total)}</b>${r.total != null && r.estimate ? ' <span class="tag">est.</span>' : ""}</td><td>${act}</td></tr>`;
+  });
+  html += "</tbody></table>";
+  for (const [p, e] of Object.entries(d.errors || {})) html += `<p class="err">${esc(p)}: ${esc(e.error)}${e.reconnect ? " — reconnect above" : ""}</p>`;
+  const cps = Object.entries(d.coupons || {}).filter(([, c]) => c.length);
+  if (cps.length) html += `<div class="coupons"><b>Codes found today:</b> ` + cps.map(([p, c]) => `${esc(p)}: ` + c.slice(0, 4).map(x => `<code>${esc(x.code)}</code> ${esc(x.offer)}`).join(", ")).join(" · ") + "</div>";
+  $("#out").innerHTML = html;
+}
+
+$("#out").onclick = async e => {
+  const b = e.target.closest("button[data-i]"); if (!b) return;
+  const o = rows[b.dataset.i].order, box = $("#cart");
+  box.style.display = "block"; box.textContent = "Building your cart…";
+  try {
+    const { cart } = await api("/api/order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ o }) });
+    box.innerHTML = `<b>Cart ready on ${esc(o.platform)}.</b> Pay cash on delivery.<pre class="tag" style="white-space:pre-wrap;max-height:200px;overflow:auto">${esc(JSON.stringify(cart, null, 1))}</pre>
+      <button id="place">Place order (cash on delivery)</button> <button class="ghost" id="nope">Not now</button>`;
+    $("#nope").onclick = () => box.style.display = "none";
+    $("#place").onclick = async () => {
+      $("#place").disabled = true;
+      try { const r = await api("/api/order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ o, confirm: true }) });
+        box.innerHTML = `<b class="ok">Order placed.</b><pre class="tag">${esc(JSON.stringify(r.placed, null, 1))}</pre>`;
+      } catch (err) { box.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+    };
+  } catch (err) { box.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+};
+
+boot();
+</script>
+</body>
+</html>
