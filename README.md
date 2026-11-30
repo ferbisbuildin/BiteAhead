@@ -319,6 +319,6 @@ BiteAhead/
 
 ## How we used AI tools
 
-Built with **Claude Code**: research on comparable apps, the Swiggy and Zomato MCP servers and
-Scrapingdog's APIs; probing every API live; writing the backend, the UI, tests and this README. Every
-live result described above was run against the real APIs during development.
+We used an AI coding assistant for research on comparable apps, the Swiggy and Zomato MCP servers and
+Scrapingdog's APIs, and to help write and test the backend, the UI and this README. Every live result
+described above was run against the real APIs during development.
