@@ -1,8 +1,8 @@
 import os
 from cryptography.fernet import Fernet
 os.environ["APP_SECRET"] = Fernet.generate_key().decode()
-import compare, sources, store
-from mcp import find, first_list
+import compare_engine as compare, sources, store
+from mcp_client import find, first_list
 
 def test_courier_picks_cheaper():
     assert compare.courier(1) == ("Rapido Parcel", 33)
@@ -65,3 +65,42 @@ def test_best_offer_respects_terms(monkeypatch):
     assert compare.best_offer("Zomato", 250) == ("BIG", 120)    # 60% of 250 capped at 120
     assert compare.best_offer("Zomato", 100) == ("FLAT", 50)    # below BIG's minimum; capped at half
     assert compare.best_offer("Zomato", 250, new_user=True) == ("NEW", 125)
+
+
+def test_zomato_restaurant_rebuilds_wrapped_links(monkeypatch):
+    monkeypatch.setattr(sources, "google", lambda q: [
+        {"title": "Chinese Wok, Malviya Nagar, Jaipur - Zomato", "link": "https://www.zomato.com/jaipur/chinese-wok-malviya-nagar", "displayed_link": "https://www.zomato.com"},
+        {"title": "Menu of Kebabs & Curries Company, Bani Park, Jaipur - Zomato", "link": "https://www.google.com/url?x", "displayed_link": "https://www.zomato.com › Jaipur"}])
+    assert sources.zomato_restaurant("Kebabs & Curries Company", "Jaipur") == "https://www.zomato.com/jaipur/kebabs-curries-company-bani-park/order"
+    assert sources.zomato_restaurant("Masala Wok", "Jaipur") is None   # never the wrong restaurant
+
+
+def test_order_executor_keeps_best_coupon_applied():
+    from order_executor import OrderExecutor
+    bills = {"BIG": (150, 120), "SMALL": (230, 40)}
+    calls = []
+
+    class Fake:
+        def call(self, tool, args):
+            calls.append((tool, args.get("couponCode")))
+            if tool == "fetch_food_coupons":
+                return {"data": {"coupon_sections": [{"coupons": [
+                    {"id": "SMALL", "applicable": True}, {"id": "BIG", "applicable": True},
+                    {"id": "NOPE", "applicable": False}]}]}}
+            pay, off = bills[args["couponCode"]]
+            return {"data": {"pricing": {"to_pay": pay}, "offers": {"coupon_discount": off}}}
+
+    ex = OrderExecutor(mode="mcp", mcp_client=Fake(), address_id="a")
+    assert ex._best_coupon("r", "a", 270) == ("BIG", 150, 120.0)
+    assert calls[-1] == ("apply_food_coupon", "BIG")          # best one left applied
+    assert ("apply_food_coupon", "NOPE") not in calls
+
+
+def test_order_executor_coupon_failure_keeps_cart():
+    from order_executor import OrderExecutor
+
+    class Down:
+        def call(self, tool, args):
+            raise RuntimeError("coupons down")
+
+    assert OrderExecutor(mode="mcp", mcp_client=Down(), address_id="a")._best_coupon("r", "a", 270) == (None, 270, 0)

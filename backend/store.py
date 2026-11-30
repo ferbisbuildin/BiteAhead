@@ -6,6 +6,8 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
 
+import config  # noqa: F401  loads .env (APP_SECRET, Scrapingdog key) when imported outside app.py
+
 DB = Path(__file__).parent / "data.db"
 _f = Fernet(os.environ["APP_SECRET"].encode())
 

@@ -139,18 +139,45 @@ def zomato_menus(dish, area, city, limit=5):
             links += ["https://www.zomato.com" + u for u in re.findall(rf"/{slug}/[a-z0-9-]+/order", dish_page.result())]
         except ScrapingdogError:  # no dish page for unusual dishes; Google's picks still count
             pass
-    pages = list(dict.fromkeys(u for u in links if re.match(r"https://www\.zomato\.com/[^/]+/[^/]+/order$", u)))[:limit]
-
-    def one(url):
-        body = scrape(url)
-        items = _zomato_state_items(body) or [
-            (html.unescape(n).strip(), int(p.replace(",", "")), None) for n, p in _ZOMATO_ITEM.findall(body)]
-        title = re.search(r'og:title" content="([^"]+?) order online', body)
-        name = html.unescape(title.group(1)).strip() if title else url.split("/")[4]
-        return {"restaurant": name, "url": url, "items": items}
-
+    pages = list(dict.fromkeys(u for u in links if ZOMATO_ORDER.match(u)))[:limit]
     with ThreadPoolExecutor(limit) as ex:
-        return [m for m in ex.map(one, pages) if m["items"]]
+        return [m for m in ex.map(zomato_menu, pages) if m["items"]]
+
+
+ZOMATO_ORDER = re.compile(r"https://www\.zomato\.com/[^/]+/[^/]+/order$")
+
+
+def zomato_menu(url):
+    """One Zomato restaurant's /order page: {restaurant, url, items:[(name, price, image)]}."""
+    body = scrape(url)
+    items = _zomato_state_items(body) or [
+        (html.unescape(n).strip(), int(p.replace(",", "")), None) for n, p in _ZOMATO_ITEM.findall(body)]
+    title = re.search(r'og:title" content="([^"]+?) order online', body)
+    name = html.unescape(title.group(1)).strip() if title else url.split("/")[4]
+    return {"restaurant": name, "url": url, "items": items}
+
+
+_ZOMATO_PAGE = re.compile(r"(https://www\.zomato\.com/[a-z-]+/[a-z0-9-]+)(?:/[a-z]+)?/?(?:\?.*)?$")
+
+
+def zomato_restaurant(name, city):
+    """The Zomato /order page of a restaurant known by name (e.g. from Swiggy), or None.
+    Plain queries: quoted ones come back as opaque google.com/url redirects with no Zomato link."""
+    keys = {re.sub(r"[^a-z0-9]", "", name.lower().replace("&", v)) for v in ("", "and")}
+    for q in (f"site:zomato.com {name} {city}", f"{name} {city} zomato order online"):
+        for x in google(q):
+            m = _ZOMATO_PAGE.match(x.get("link", ""))
+            slug = m and re.sub(r"[^a-z0-9]", "", m.group(1).rsplit("/", 1)[1])
+            if slug and any(k and slug.startswith(k) for k in keys):  # the page is this restaurant, any branch
+                return m.group(1) + "/order"
+            # wrapped google.com/url links: Zomato titles read "<name>, <area>, <city>" and URLs are those slugged
+            t = re.sub(r"^(menu of|order online from)\s+", "", (x.get("title") or "").split(" - ")[0], flags=re.I)
+            parts = [p.strip() for p in t.split(",")]
+            if "zomato" in (x.get("displayed_link") or "") and len(parts) >= 2 and any(
+                    k and re.sub(r"[^a-z0-9]", "", parts[0].lower().replace("&", v)) == k for k in keys for v in ("", "and")):
+                slugify = lambda v: re.sub(r"[^a-z0-9]+", "-", v.lower().replace("&", "")).strip("-")
+                return f"https://www.zomato.com/{slugify(city)}/{slugify(parts[0])}-{slugify(parts[1])}/order"
+    return None
 
 
 def big_photo(url):

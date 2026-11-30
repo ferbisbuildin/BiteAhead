@@ -5,7 +5,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /* =========================================================================
-   BITEAHEAD — SWIGGY FOUNDATION
+   FORKCAST — SWIGGY FOUNDATION
    Tailwind v4 CSS-first config. Light is the default; .dark is explicit.
    The semantic palette stays intentionally flat and high contrast so the
    Orange Thread remains the primary visual signal.
@@ -151,29 +151,29 @@
   --radius-3xl: 0px;
   --radius-4xl: 0px;
 
-  /* Brand scale: BiteAhead cobalt. Savings stay green (--rating), so the accent never means "cheap". */
-  --brand-50: #eef0ff;
-  --brand-100: #dfe3ff;
-  --brand-200: #bec7ff;
-  --brand-300: #8f9dfb;
-  --brand-400: #6276f3;
-  --brand-500: #3346E6;
-  --brand-600: #2836c4;
-  --brand-700: #212c9c;
-  --brand-800: #1c2579;
-  --brand-900: #181f5e;
-  --brand-500-a20: rgb(51 70 230 / 0.20);
-  --brand-500-a30: rgb(51 70 230 / 0.30);
+  /* Brand scale; --brand-500 is the exact Swiggy orange. */
+  --brand-50: #fff4e9;
+  --brand-100: #ffe4c7;
+  --brand-200: #ffc58c;
+  --brand-300: #ff9f50;
+  --brand-400: #ff8f3f;
+  --brand-500: #FF5200;
+  --brand-600: #d9670b;
+  --brand-700: #b84f06;
+  --brand-800: #923d05;
+  --brand-900: #733005;
+  --brand-500-a20: rgb(252 128 25 / 0.20);
+  --brand-500-a30: rgb(252 128 25 / 0.30);
   --offer-yellow: #f3c334;
   --rating: #24963f;
 
-  /* Cool zinc canvas behind flat white cards. */
-  --background: #f3f4f8;
-  --foreground: #1b1e2c;
+  /* Exact Swiggy app palette: light-gray canvas behind flat white cards. */
+  --background: #f0f0f5;
+  --foreground: #282c3f;
   --surface: #ffffff;
   --surface-elevated: #ffffff;
   --muted-foreground: #686b78;
-  --accent-brand: #3346E6;
+  --accent-brand: #FF5200;
 
   --success: #16803c;
   --success-foreground: #ffffff;
@@ -183,7 +183,7 @@
 
   /* Taxonomy markers stay secondary to the Orange Thread. */
   --meal-breakfast: #c48100;
-  --meal-lunch: #3346E6;
+  --meal-lunch: #FF5200;
   --meal-dinner: #7965a9;
   --meal-snack: #008f82;
   --diet-veg: #357a4b;
@@ -194,7 +194,7 @@
   --card-foreground: #282c3f;
   --popover: #ffffff;
   --popover-foreground: #282c3f;
-  --primary: #3346E6;
+  --primary: #FF5200;
   --primary-foreground: #ffffff;
   --secondary: #e9e9eb;
   --secondary-foreground: #282c3f;
@@ -204,34 +204,34 @@
   --destructive: #c9352b;
   --border: #e9e9eb;
   --input: #e9e9eb;
-  --ring: #3346E6;
-  --chart-1: #3346E6;
+  --ring: #FF5200;
+  --chart-1: #FF5200;
   --chart-2: #f3c334;
   --chart-3: #7965a9;
   --chart-4: #008f82;
   --chart-5: #16803c;
   --sidebar: #ffffff;
   --sidebar-foreground: #282c3f;
-  --sidebar-primary: #3346E6;
+  --sidebar-primary: #FF5200;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #f3c334;
   --sidebar-accent-foreground: #282c3f;
   --sidebar-border: #e9e9eb;
-  --sidebar-ring: #3346E6;
+  --sidebar-ring: #FF5200;
 
   /* Branded gradients are accents, not default card surfaces.
-     CTAs are flat solid cobalt. */
-  --gradient-brand: linear-gradient(135deg, #3346E6 0%, #6f83ff 100%);
+     The brand CTA gradient is gone — Swiggy CTAs are FLAT solid orange. */
+  --gradient-brand: linear-gradient(135deg, #FF5200 0%, #fb8b2e 100%);
   --gradient-surface: linear-gradient(180deg, #ffffff 0%, #fdfdfe 100%);
   --gradient-glow: radial-gradient(
     60% 60% at 50% 0%,
-    rgb(51 70 230 / 0.14) 0%,
+    rgb(252 128 25 / 0.14) 0%,
     transparent 70%
   );
   --gradient-mesh:
     radial-gradient(
       45% 55% at 12% 8%,
-      rgb(51 70 230 / 0.14) 0%,
+      rgb(252 128 25 / 0.14) 0%,
       transparent 60%
     ),
     radial-gradient(
@@ -245,8 +245,8 @@
     0 4px 12px rgb(40 44 63 / 0.08);
   --shadow-layered: 0 1px 2px rgb(40 44 63 / 0.08),
     0 8px 20px rgb(40 44 63 / 0.10);
-  --shadow-glow: 0 0 0 1px rgb(51 70 230 / 0.20),
-    0 8px 24px rgb(51 70 230 / 0.18);
+  --shadow-glow: 0 0 0 1px rgb(252 128 25 / 0.20),
+    0 8px 24px rgb(252 128 25 / 0.18);
   --shadow-pop-art: 4px 4px 0 #282c3f;
 
   --motion-fast: 150ms;
@@ -273,28 +273,28 @@
   /* Brand tints become alpha washes on dark so tinted surfaces (chat bubbles,
      offer banners, option rows, chips) stay dark with readable light text.
      The light cream values would paint near-white under #e9e9eb foreground. */
-  --brand-50: rgb(111 130 255 / 0.10);
-  --brand-100: rgb(111 130 255 / 0.16);
-  --brand-200: rgb(111 130 255 / 0.28);
-  --brand-300: #a3afff;
-  --brand-400: #8796ff;
-  --brand-500: #6F82FF;
-  --brand-600: #8c9bff;
-  --brand-700: #a6b2ff;
-  --brand-800: #c0c8ff;
-  --brand-900: #d8ddff;
-  --brand-500-a20: rgb(111 130 255 / 0.20);
-  --brand-500-a30: rgb(111 130 255 / 0.30);
+  --brand-50: rgb(252 128 25 / 0.10);
+  --brand-100: rgb(252 128 25 / 0.16);
+  --brand-200: rgb(252 128 25 / 0.28);
+  --brand-300: #ff9f50;
+  --brand-400: #ff8f3f;
+  --brand-500: #FF5200;
+  --brand-600: #ff9440;
+  --brand-700: #ffa763;
+  --brand-800: #ffbd8a;
+  --brand-900: #ffd2b0;
+  --brand-500-a20: rgb(252 128 25 / 0.20);
+  --brand-500-a30: rgb(252 128 25 / 0.30);
   --offer-yellow: #f3c334;
   --rating: #3fb35c;
 
-  /* Dark zinc palette. */
-  --background: #101118;
+  /* Exact Swiggy dark semantic palette. */
+  --background: #121212;
   --foreground: #e9e9eb;
-  --surface: #171923;
-  --surface-elevated: #1c1e2a;
+  --surface: #1a1a1a;
+  --surface-elevated: #1a1a1a;
   --muted-foreground: #93959f;
-  --accent-brand: #6F82FF;
+  --accent-brand: #FF5200;
 
   --success: #7bd99a;
   --success-foreground: #121212;
@@ -303,18 +303,18 @@
   --danger-foreground: #121212;
 
   --meal-breakfast: #f3c334;
-  --meal-lunch: #6F82FF;
+  --meal-lunch: #FF5200;
   --meal-dinner: #b6a1f7;
   --meal-snack: #55c4ba;
   --diet-veg: #78bf8b;
   --diet-nonveg: #e58a80;
 
   /* shadcn contract */
-  --card: #171923;
+  --card: #1a1a1a;
   --card-foreground: #e9e9eb;
-  --popover: #171923;
+  --popover: #1a1a1a;
   --popover-foreground: #e9e9eb;
-  --primary: #6F82FF;
+  --primary: #FF5200;
   --primary-foreground: #121212;
   --secondary: #282c3f;
   --secondary-foreground: #e9e9eb;
@@ -324,32 +324,32 @@
   --destructive: #ff8b80;
   --border: #282c3f;
   --input: #282c3f;
-  --ring: #6F82FF;
-  --chart-1: #6F82FF;
+  --ring: #FF5200;
+  --chart-1: #FF5200;
   --chart-2: #f3c334;
   --chart-3: #b6a1f7;
   --chart-4: #55c4ba;
   --chart-5: #7bd99a;
-  --sidebar: #171923;
+  --sidebar: #1a1a1a;
   --sidebar-foreground: #e9e9eb;
-  --sidebar-primary: #6F82FF;
+  --sidebar-primary: #FF5200;
   --sidebar-primary-foreground: #121212;
   --sidebar-accent: #f3c334;
   --sidebar-accent-foreground: #121212;
   --sidebar-border: #282c3f;
-  --sidebar-ring: #6F82FF;
+  --sidebar-ring: #FF5200;
 
-  --gradient-brand: linear-gradient(135deg, #6F82FF 0%, #f3c334 100%);
+  --gradient-brand: linear-gradient(135deg, #FF5200 0%, #f3c334 100%);
   --gradient-surface: linear-gradient(180deg, #1a1a1a 0%, #121212 100%);
   --gradient-glow: radial-gradient(
     60% 60% at 50% 0%,
-    rgb(111 130 255 / 0.24) 0%,
+    rgb(252 128 25 / 0.24) 0%,
     transparent 70%
   );
   --gradient-mesh:
     radial-gradient(
       45% 55% at 12% 8%,
-      rgb(111 130 255 / 0.18) 0%,
+      rgb(252 128 25 / 0.18) 0%,
       transparent 60%
     ),
     radial-gradient(
@@ -363,8 +363,8 @@
     0 4px 12px rgb(0 0 0 / 0.24);
   --shadow-layered: 0 1px 2px rgb(0 0 0 / 0.36),
     0 8px 20px rgb(0 0 0 / 0.30);
-  --shadow-glow: 0 0 0 1px rgb(111 130 255 / 0.30),
-    0 8px 24px rgb(111 130 255 / 0.24);
+  --shadow-glow: 0 0 0 1px rgb(252 128 25 / 0.30),
+    0 8px 24px rgb(252 128 25 / 0.24);
   --shadow-pop-art: 4px 4px 0 #282c3f;
 
   --motion-fast: 150ms;
@@ -388,36 +388,36 @@
     --radius-3xl: 0px;
     --radius-4xl: 0px;
     /* Same dark-mode brand treatment as the .dark block above. */
-    --brand-50: rgb(111 130 255 / 0.10);
-    --brand-100: rgb(111 130 255 / 0.16);
-    --brand-200: rgb(111 130 255 / 0.28);
-    --brand-300: #a3afff;
-    --brand-400: #8796ff;
-    --brand-500: #6F82FF;
-    --brand-600: #8c9bff;
-    --brand-700: #a6b2ff;
-    --brand-800: #c0c8ff;
-    --brand-900: #d8ddff;
-    --brand-500-a20: rgb(111 130 255 / 0.20);
-    --brand-500-a30: rgb(111 130 255 / 0.30);
+    --brand-50: rgb(252 128 25 / 0.10);
+    --brand-100: rgb(252 128 25 / 0.16);
+    --brand-200: rgb(252 128 25 / 0.28);
+    --brand-300: #ff9f50;
+    --brand-400: #ff8f3f;
+    --brand-500: #FF5200;
+    --brand-600: #ff9440;
+    --brand-700: #ffa763;
+    --brand-800: #ffbd8a;
+    --brand-900: #ffd2b0;
+    --brand-500-a20: rgb(252 128 25 / 0.20);
+    --brand-500-a30: rgb(252 128 25 / 0.30);
     --offer-yellow: #f3c334;
     --rating: #3fb35c;
-    --background: #101118;
+    --background: #121212;
     --foreground: #e9e9eb;
-    --surface: #171923;
-    --surface-elevated: #1c1e2a;
+    --surface: #1a1a1a;
+    --surface-elevated: #1a1a1a;
     --muted-foreground: #93959f;
-    --accent-brand: #6F82FF;
+    --accent-brand: #FF5200;
     --success: #7bd99a;
     --success-foreground: #121212;
     --warning: #f3c334;
     --danger: #ff8b80;
     --danger-foreground: #121212;
-    --card: #171923;
+    --card: #1a1a1a;
     --card-foreground: #e9e9eb;
-    --popover: #171923;
+    --popover: #1a1a1a;
     --popover-foreground: #e9e9eb;
-    --primary: #6F82FF;
+    --primary: #FF5200;
     --primary-foreground: #121212;
     --secondary: #282c3f;
     --secondary-foreground: #e9e9eb;
@@ -427,39 +427,39 @@
     --destructive: #ff8b80;
     --border: #282c3f;
     --input: #282c3f;
-    --ring: #6F82FF;
-    --chart-1: #6F82FF;
+    --ring: #FF5200;
+    --chart-1: #FF5200;
     --chart-2: #f3c334;
     --chart-3: #b6a1f7;
     --chart-4: #55c4ba;
     --chart-5: #7bd99a;
-    --sidebar: #171923;
+    --sidebar: #1a1a1a;
     --sidebar-foreground: #e9e9eb;
-    --sidebar-primary: #6F82FF;
+    --sidebar-primary: #FF5200;
     --sidebar-primary-foreground: #121212;
     --sidebar-accent: #f3c334;
     --sidebar-accent-foreground: #121212;
     --sidebar-border: #282c3f;
-    --sidebar-ring: #6F82FF;
+    --sidebar-ring: #FF5200;
 
     --meal-breakfast: #f3c334;
-    --meal-lunch: #6F82FF;
+    --meal-lunch: #FF5200;
     --meal-dinner: #b6a1f7;
     --meal-snack: #55c4ba;
     --diet-veg: #78bf8b;
     --diet-nonveg: #e58a80;
 
-    --gradient-brand: linear-gradient(135deg, #6F82FF 0%, #f3c334 100%);
+    --gradient-brand: linear-gradient(135deg, #FF5200 0%, #f3c334 100%);
     --gradient-surface: linear-gradient(180deg, #1a1a1a 0%, #121212 100%);
     --gradient-glow: radial-gradient(
       60% 60% at 50% 0%,
-      rgb(111 130 255 / 0.24) 0%,
+      rgb(252 128 25 / 0.24) 0%,
       transparent 70%
     );
     --gradient-mesh:
       radial-gradient(
         45% 55% at 12% 8%,
-        rgb(111 130 255 / 0.18) 0%,
+        rgb(252 128 25 / 0.18) 0%,
         transparent 60%
       ),
       radial-gradient(
@@ -473,8 +473,8 @@
       0 4px 12px rgb(0 0 0 / 0.24);
     --shadow-layered: 0 1px 2px rgb(0 0 0 / 0.36),
       0 8px 20px rgb(0 0 0 / 0.30);
-    --shadow-glow: 0 0 0 1px rgb(111 130 255 / 0.30),
-      0 8px 24px rgb(111 130 255 / 0.24);
+    --shadow-glow: 0 0 0 1px rgb(252 128 25 / 0.30),
+      0 8px 24px rgb(252 128 25 / 0.24);
     --shadow-pop-art: 4px 4px 0 #282c3f;
     --motion-fast: 150ms;
     --motion-standard: 200ms;

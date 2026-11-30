@@ -12,10 +12,9 @@ from difflib import SequenceMatcher
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import quote_plus
 
-import learn
 import sources
 import store
-from mcp import MCP, MCPError, find, first_list
+from mcp_client import MCP, MCPError, find, first_list
 
 # Estimates, shown as "estimated" in the UI. Verify against the apps before the demo.
 ZOMATO_FEES = {"delivery": 35, "platform": 12, "gst": 0.05}
@@ -200,6 +199,57 @@ def famous(dish, city, lat, lng):
             for p, rv in zip(top, revs)]
 
 
+# ---------------- one meal card, every app ----------------
+
+def _zomato_row(menu, dish, veg, similar):
+    names = [n for n, _, _ in menu["items"]]
+    idx = sources.same_dish(dish, names, veg)[:1]
+    if not idx:
+        return None
+    name, price, image = menu["items"][idx[0]]
+    fees = ZOMATO_FEES["delivery"] + ZOMATO_FEES["platform"] + price * ZOMATO_FEES["gst"]
+    code, off = best_offer("Zomato", price)
+    return {"platform": "Zomato", "restaurant": menu["restaurant"], "item": name, "item_price": price,
+            "fees": round(fees), "total": round(price + fees - off), "before": round(price + fees),
+            "coupon": code, "coupon_off": off, "estimate": True, "similar": similar,
+            "link": menu["url"], "image": image}
+
+
+def compare_card(dish, restaurant, menu_price, city, lat, lng, area="", veg=False):
+    """Everything BiteAhead knows about getting this card's dish another way.
+
+    zomato: the same restaurant on Zomato when it's listed there, else the cheapest similar dish elsewhere
+    (similar=True). direct: this restaurant's nearest branch + a parcel rider. local: a well-rated place
+    for the dish that you call. Any part that can't be found is None, never invented.
+    """
+    out = {"zomato": None, "direct": None, "local": None, "at": time.time()}
+    with ThreadPoolExecutor(3) as ex:
+        same = ex.submit(sources.zomato_restaurant, restaurant, city)
+        direct = ex.submit(local_rows, [{"restaurant": restaurant, "item": dish, "item_price": menu_price}], lat, lng)
+        local = ex.submit(famous, dish, city, lat, lng)
+        try:
+            url = same.result()
+            if url:
+                menu = sources.zomato_menu(url)
+                if same_place(restaurant, menu["restaurant"]):  # Google's hit must be this restaurant
+                    out["zomato"] = _zomato_row(menu, dish, veg, similar=False)
+            if not out["zomato"]:
+                rows = zomato_food(dish, area, city, veg)
+                if rows:
+                    out["zomato"] = {**rows[0], "similar": True}
+        except Exception as e:  # one source failing leaves that slot empty, never the card
+            out["zomato_error"] = str(e)[:120]
+        try:
+            out["direct"] = next(iter(direct.result()), None)
+        except Exception as e:
+            out["direct_error"] = str(e)[:120]
+        try:
+            out["local"] = next((p for p in local.result() if not same_place(restaurant, p["item"])), None)
+        except Exception as e:
+            out["local_error"] = str(e)[:120]
+    return out
+
+
 # ---------------- grocery ----------------
 
 _UNIT = re.compile(r"(\d+(?:\.\d+)?)\s*(kg|g|gm|gms|ml|l|ltr|litre|pcs|pc|pack|x)\b", re.I)
@@ -326,7 +376,7 @@ def stream(uid, kind, q, area, city, lat, lng):
         found = []
         for f in as_completed(jobs):
             try:
-                rows = learn.mark_usual(uid, f.result())
+                rows = f.result()
                 if jobs[f] != "Famous in town":  # famous places carry no price to pick up from
                     found += rows
                 yield {"type": "lane", "platform": jobs[f], "rows": rows}
@@ -334,7 +384,7 @@ def stream(uid, kind, q, area, city, lat, lng):
                 yield {"type": "lane", "platform": jobs[f], "rows": [], "error": _err(e)}
         if kind != "grocery":
             try:
-                rows = learn.mark_usual(uid, local_rows(found, lat, lng))
+                rows = local_rows(found, lat, lng)
                 found += rows
                 yield {"type": "lane", "platform": "Direct pickup", "rows": rows,
                        **({} if rows else {"error": {"error": "None of these restaurants has a counter within 8 km on Google Maps (many are delivery-only kitchens)"}})}

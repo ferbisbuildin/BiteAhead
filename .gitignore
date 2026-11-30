@@ -9,3 +9,11 @@ __pycache__/
 backend/.claude-flow/
 backend/.swarm/
 backend/.next/
+backend/mealplanner.db*
+backend/*.db-wal
+backend/*.db-shm
+backend/.venv/
+backend/.auth_secret
+backend/.vapid.json
+backend/data/taste/
+web/next-env.d.ts

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { BowlIllustration } from "@/components/ui/illustrations";
 
 /**
- * Robust product image with graceful fallback.
+ * Robust dish image with graceful fallback.
  *
  * Why not a plain next/image:
  *  - Swiggy CDN URLs often end in ".jpg_compressed" / ".png_compressed" and can
@@ -17,7 +17,7 @@ import { BowlIllustration } from "@/components/ui/illustrations";
  *  - Any load error (403, dead asset, non-image) falls back to a neutral
  *    muted tile with the dish initials instead of a broken-image icon.
  */
-export function ProductImage({
+export function DishImage({
   src,
   alt,
   sizes,
@@ -77,4 +77,4 @@ function normalizeSwiggyUrl(src?: string | null): string | null {
   return null;
 }
 
-export default ProductImage;
+export default DishImage;

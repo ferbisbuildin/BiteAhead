@@ -1,5 +1,5 @@
-/* eslint-disable @next/next/no-img-element */
-// BiteAhead mark: a covered dish on an orange tile with a bite taken out of the corner.
+// BiteAhead mark (public/brand/biteahead.svg). A plain <img>: next/image refuses SVGs by default.
 export function LogoMark({ className = "size-9" }: { className?: string }) {
-  return <img src="/icon.svg" alt="" aria-hidden className={className} />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/brand/biteahead.svg" alt="" width={256} height={256} aria-hidden className={`${className} rounded-[28%]`} />;
 }
