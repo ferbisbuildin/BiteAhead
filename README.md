@@ -5,21 +5,17 @@
 <p align="center">
 Built for the Scrapingdog × TechEve "Build with Web Data" hackathon ·
 Live web data from <a href="https://www.scrapingdog.com">Scrapingdog</a> ·
-Real Swiggy bills and ordering via <a href="https://mcp.swiggy.com/builders">Swiggy MCP</a>
+Real bills and ordering via the official Swiggy and Zomato MCP servers
 </p>
 
-You want paneer butter masala. Is it cheaper on Swiggy or Zomato? What about the dhaba 2 km away
-if you send a Rapido parcel rider to pick it up? And is that Amul butter cheaper on Blinkit, Zepto
-or Instamart today?
+You want paneer butter masala. Is it cheaper on Swiggy or Zomato? What about the restaurant 2 km away
+if you send a Rapido parcel rider? Which place in town do people actually rate best for it? And is
+that Amul butter cheaper on Blinkit, Zepto or Instamart right now?
 
-BiteAhead answers that in one search. Type a dish or a grocery item, and it checks every app at once,
-shows what you would actually pay on each (item + delivery + platform fees + tax), finds today's
-coupon codes, and orders the cheapest one for you, cash on delivery, after you confirm.
-
-> **Status:** working prototype. Swiggy Food and Instamart use the official Swiggy MCP (real cart,
-> real bill, real orders). Zomato login runs through Zomato's MCP server; until it is connected,
-> Zomato prices come from its public menu pages. Everything else is live web data via Scrapingdog.
-> See [What works today](#what-works-today) for the honest picture.
+BiteAhead answers all of that in one search. Every app is checked at once and each one fills in as it
+answers. You see what you would really pay (item + delivery + platform fee + tax), today's coupon
+codes, and the cheapest option on top. Connected accounts can order it, cash on delivery, after a
+second tap. It learns what you like and keeps you inside a monthly budget.
 
 ---
 
@@ -46,84 +42,99 @@ coupon codes, and orders the cheapest one for you, cash on delivery, after you c
 
 ```mermaid
 flowchart LR
-    A[Enter your name] --> B[Connect Swiggy Food,<br/>Instamart, Zomato<br/>OAuth 2.1 + PKCE]
-    B --> C["I want <dish> in <area>, <city>"]
-    C --> D{Food or groceries}
-    D -->|food| E[Swiggy real bill<br/>Zomato menu price + fees<br/>Same restaurant direct + rider]
-    D -->|groceries| F[Instamart via MCP<br/>Blinkit, Zepto, Flipkart Minutes,<br/>Amazon Now, BigBasket via Google]
-    E --> G[Sorted price lanes<br/>+ today's coupon codes]
-    F --> G
-    G --> H{Cheapest has an order button?}
-    H -->|Swiggy / Instamart| I[Build cart, show bill]
-    I -->|second tap| J[Order placed, cash on delivery]
-    H -->|other apps| K[Open that app's page]
+    A[Name, diet,<br/>monthly budget<br/>one screen] --> B[Search a dish<br/>or grocery item]
+    B --> C{{Every app at once,<br/>streamed lane by lane}}
+    C --> F1[Swiggy MCP<br/>real cart bill]
+    C --> F2[Zomato menus<br/>+ fees]
+    C --> F3[Same restaurant<br/>+ Rapido / Porter]
+    C --> F4[Famous in town<br/>Google Maps + reviews]
+    C --> G1[Instamart, Blinkit,<br/>Flipkart, Amazon APIs]
+    C --> G2[Zepto, BigBasket<br/>via Google]
+    F1 & F2 & F3 & F4 & G1 & G2 --> H[Cheapest on top,<br/>savings, coupons]
+    H --> I{Order?}
+    I -->|Swiggy / Instamart| J[Cart + bill,<br/>second tap places it]
+    I -->|others| K[Open the app]
+    J --> L[Budget meter<br/>+ learning]
 ```
 
-1. **Sign in once.** Enter a name, then connect Swiggy Food, Instamart and Zomato on their own sign-in
-   pages. BiteAhead never sees your password; it stores the access token, encrypted.
-2. **Ask in one sentence.** "I want *food*: *paneer butter masala* in *Malviya Nagar*, *Jaipur*."
-3. **Watch every app answer.** Each platform gets a lane that fills in as its price arrives. The
-   cheapest total goes on the bill card with how much you save against the priciest option.
-4. **Order or open.** Swiggy and Instamart rows have an **Order** button: it builds the real cart,
-   shows the bill, and only a second tap places the order. Other rows open that app's page.
+1. **One-screen onboarding.** Name, veg or everything, and an optional monthly budget. Nothing else.
+2. **Search.** "paneer butter masala" in Malviya Nagar, or "amul butter 100g".
+3. **Watch the apps answer.** A chip per app ticks as it answers; lanes fill and reorder cheapest first;
+   the headline price rolls down whenever a cheaper option lands.
+4. **Order or open.** Swiggy and Instamart rows build your real cart and show the bill; a second tap
+   places it, cash on delivery. Every other row opens that app or books the rider.
+5. **It learns.** Searches, opens and orders shape "Your usual" badges, the "You usually look for" chips
+   and a daily idea card ("you buy eggs a lot: masala omelette, add onion and tomato").
 
 ---
 
 ## Features
 
 ### Real totals, not menu prices
-A ₹99 dish is never ₹99. Every row shows what you would actually pay:
-
 | Option | Total shown |
 |---|---|
-| **Swiggy** | The real `to pay` from your own Swiggy cart (items + delivery + taxes) |
-| **Zomato** | Menu price + delivery + platform fee + 5% GST (estimated, marked "est.") |
-| **Direct + rider** | Same restaurant's menu price + the cheaper of Rapido Parcel or Porter for the real distance |
-| **Groceries** | Listed price on each app; Instamart from your own account |
+| **Swiggy** | The real `to pay` from your own Swiggy cart |
+| **Zomato** | Menu price from the restaurant's page + delivery + platform fee + 5% GST (marked "est.") |
+| **Direct pickup** | Same restaurant's price + the cheaper of Rapido Parcel or Porter for the real road distance |
+| **Groceries** | Live store price near you (Instamart, Blinkit), search price (Flipkart, Amazon), Google-listed price (Zepto, BigBasket) |
 
-### The third option nobody shows: the restaurant itself
-For every restaurant found on the apps, BiteAhead looks it up on Google Maps (through Scrapingdog),
-works out the road distance from you, and prices a parcel rider to bring it over. Within about 3 km
-this often beats both apps, because you skip the platform fee, packaging markup and delivery fee.
-The row shows distance, rating, phone number and a link to book the rider.
+### The restaurant itself, plus a rider
+For the cheapest restaurants found on the apps, BiteAhead finds the **nearest branch** on Google Maps
+(spelling-tolerant: "Bhojnalaya" = "Bhojanalaya", "&" = "and"), works out the road distance, and prices
+a parcel rider. You get the address, phone, rating and a recent Google review. Delivery-only kitchens
+that have no counter on Maps are left out, and the lane says so.
 
-### Dish matching that understands menus
-"Paneer Makhani", "Paneer Butter Masala Combo" and "PBM (Half)" are the same order to a human. Gemini
-reads each menu and picks the items that really are the dish you asked for, so the comparison is
-like for like. If the LLM is rate-limited, plain word matching takes over.
+### Famous in town
+"Best chole bhature in Jaipur" even if it's 12 km away: the places Google Maps rates highest for the
+dish, weighted by how many reviews back the rating, with map link, phone, opening hours and a review.
+
+### Groceries across six apps, matched like a shopper
+Sizes are normalised ("100 gm" = "100g"), every brand/product word must match (so "amul butter" never
+matches peanut butter), the product word must end the name (butter beats butter cookies), the right
+size ranks first and wrong sizes are dropped, and in-stock beats out-of-stock.
+
+### Budget
+Set a monthly budget once. The header shows what's left; orders placed through BiteAhead count against
+it; the cheapest-option card warns when it would take you over.
+
+### Self-learning
+Every search (weight 1), open (2) and order (5) is logged and fades with a **14-day half-life**. That
+drives "Your usual" badges on matching options, the "You usually look for" quick searches, and one idea
+card a day from your habits (Gemini, cached per day). It's a suggestion: ignore it and it changes nothing.
 
 ### Today's coupon codes
-BiteAhead searches Google (through Scrapingdog) for each platform's current codes, and Gemini pulls
-out the code and what it gives. They show as tickets; click one to copy it.
+Scrapingdog Google search per platform, Gemini extracts code + offer; click a ticket to copy it.
 
-### Groceries across six apps
-Instamart through your own Swiggy account, plus Blinkit, Zepto, Flipkart Minutes, Amazon Now and
-BigBasket through their Google-indexed product pages. Gemini picks the result that matches your item
-(same brand and size) and reads its price.
-
-### Multi-user
-Each person signs in with a name and connects their own accounts. Tokens are stored per user,
-encrypted at rest.
+### Diet
+Veg users never see meat, chicken, fish or egg dishes in matches.
 
 ---
 
 ## Where each price comes from
 
-| Platform | Source | Ordering |
+| Lane | Source | Ordering |
 |---|---|---|
-| Swiggy Food | Swiggy MCP `search_menu` → `update_food_cart` → `get_food_cart` | ✅ `place_food_order`, cash on delivery |
-| Instamart | Swiggy MCP `search_products` → `update_cart` → `get_cart` | ✅ `checkout`, cash on delivery |
-| Zomato | Scrapingdog: Google `site:zomato.com` → scrape the restaurant's `/order` page → parse menu. Zomato MCP once connected | Opens Zomato |
-| Direct + Rapido / Porter | Scrapingdog Google Maps (location, rating, phone) + fee formula | Opens Rapido / Porter |
-| Blinkit, Zepto, Flipkart Minutes, Amazon Now, BigBasket | Scrapingdog Google search `site:<app> <item>` + Gemini price extraction | Opens the app's search |
-| Coupon codes | Scrapingdog Google search + Gemini extraction | Click to copy |
+| Swiggy | Swiggy MCP `search_menu` → `update_food_cart` → `get_food_cart` | ✅ `place_food_order`, cash |
+| Zomato | Zomato's dish page + Google `site:zomato.com` → restaurant `/order` pages via **Scrapingdog Web Scraping API** → menu from the page's embedded data, with dish photos. Zomato MCP once connected | Opens Zomato |
+| Direct pickup | **Scrapingdog Google Maps API** + **Maps Reviews API** + fee formula | Opens Rapido / Porter |
+| Famous in town | **Scrapingdog Google Maps API** + **Maps Reviews API** | Opens Google Maps |
+| Instamart | **Scrapingdog Swiggy Instamart Search API** (lat/lng) | ✅ via Swiggy MCP when connected (same item id) |
+| Blinkit | **Scrapingdog Blinkit Search API** (lat/lon) | Opens Blinkit |
+| Flipkart | **Scrapingdog Flipkart Search API** | Opens Flipkart |
+| Amazon | **Scrapingdog Amazon Search API** (amazon.in) | Opens Amazon |
+| Zepto, BigBasket | **Scrapingdog Google Search API** `site:` + price from the listing | Opens the app |
+| Coupons | **Scrapingdog Google Search API** + Gemini | Click to copy |
 
-### Scrapingdog APIs used
-- **Google Search API:** Zomato restaurant pages, grocery prices per app, coupon codes
-- **Google Maps API:** restaurant location, rating, address and phone for the direct-pickup option
-- **Web Scraping API:** Zomato restaurant menu pages
+**Scrapingdog APIs used (9):** Google Search, Google Maps, Google Maps Reviews, Web Scraping,
+Blinkit Search, Swiggy Instamart Search, Flipkart Search, Amazon Search, plus the account endpoint for
+credit checks.
 
-Every Scrapingdog response is cached for 6 hours, so repeating a search is instant and costs no credits.
+### Speed and cost
+- Every Scrapingdog response is cached 6 hours; every LLM answer is cached a day. A repeated search is
+  instant and costs no credits.
+- Calls run in parallel but never more than the account's concurrent limit; "429 too many requests"
+  is retried with backoff.
+- Lanes stream to the browser as each finishes (server-sent events), so the first prices show in ~2 s.
 
 ---
 
@@ -131,11 +142,11 @@ Every Scrapingdog response is cached for 6 hours, so repeating a search is insta
 
 | Rule | Where |
 |---|---|
-| Nothing is ordered without a second, explicit tap on **Place order** | `web/index.html`, `POST /api/order` with `confirm: true` |
-| Payment is cash on delivery only; BiteAhead never pays online | `compare.order` |
+| Nothing is ordered without a second, explicit tap on **Place order** | `OrderSheet`, `POST /api/order` with `confirm: true` |
+| Cash on delivery only; BiteAhead never pays online | `compare.order` |
 | Order calls are never retried automatically (a resend could order twice) | `mcp.py` |
-| Building a cart shows the real bill before you decide | `compare.order` with `confirm: false` |
-| Estimated prices are always labelled "estimated"; real bills say "real bill" | `estimate` flag on every row |
+| The real bill is shown before you decide | `compare.order` with `confirm: false` |
+| Estimates say "est."; real bills say "real bill" | `estimate` flag on every row |
 
 ---
 
@@ -143,30 +154,28 @@ Every Scrapingdog response is cached for 6 hours, so repeating a search is insta
 
 ```mermaid
 flowchart TB
-    UI[web/index.html<br/>single page] -->|fetch| API[backend/app.py<br/>FastAPI on :8765]
-    API --> CMP[compare.py<br/>food / grocery / order]
-    CMP --> SRC[sources.py<br/>Scrapingdog + Gemini]
+    UI[web/ Next.js static export<br/>Tailwind v4, Motion, GSAP, Lottie] -->|fetch + SSE| API[backend/app.py<br/>FastAPI :8765]
+    API --> CMP[compare.py<br/>lanes, matching, ordering]
+    API --> LRN[learn.py<br/>weights, usual, for-you, idea, budget]
+    CMP --> SRC[sources.py<br/>Scrapingdog + Gemini, cached]
     CMP --> MCP[mcp.py<br/>MCP client]
     API --> AUTH[auth.py<br/>OAuth 2.1 + PKCE]
-    AUTH --> DB[(store.py<br/>SQLite, encrypted tokens,<br/>Scrapingdog cache)]
-    CMP --> DB
-    SRC --> SD[Scrapingdog<br/>Google, Maps, Scrape]
+    AUTH & CMP & LRN --> DB[(store.py SQLite<br/>users, profiles, events,<br/>encrypted tokens, cache)]
+    SRC --> SD[Scrapingdog APIs]
     SRC --> LLM[Gemini 2.5 Flash<br/>OpenRouter fallback]
-    MCP --> SW[mcp.swiggy.com<br/>/food, /im]
+    MCP --> SW[mcp.swiggy.com /food /im]
     MCP --> ZO[mcp-server.zomato.com]
 ```
 
-Platforms are queried in parallel; one platform failing shows as an error lane and never sinks the
-rest of the table.
+One process: FastAPI serves the built web app and the API from the same origin, so cookies, streaming
+and the OAuth redirect all just work.
 
-### Tech stack
 | Layer | Choice |
 |---|---|
-| Backend | Python 3.11+, FastAPI, httpx |
-| Frontend | One HTML page, vanilla JS, Bricolage Grotesque + Figtree |
-| Storage | SQLite (users, encrypted tokens, response cache) |
-| Web data | Scrapingdog Google Search, Google Maps and Web Scraping APIs |
-| LLM | Gemini 2.5 Flash via its OpenAI-compatible endpoint, OpenRouter free model as fallback |
+| Backend | Python 3.11+, FastAPI, httpx, SQLite |
+| Frontend | Next.js 16 (static export), React 19, Tailwind v4, Framer Motion, GSAP, Lottie, Manrope + Bricolage Grotesque |
+| Web data | Scrapingdog (9 APIs above) |
+| LLM | Gemini 2.5 Flash via its OpenAI-compatible endpoint; OpenRouter free model as fallback |
 | Ordering | Swiggy MCP (Food, Instamart), Zomato MCP |
 | Auth | OAuth 2.1 authorization code + PKCE, dynamic client registration |
 | Encryption | Fernet (`cryptography`) |
@@ -175,45 +184,35 @@ rest of the table.
 
 ## Run it locally
 
-**Windows:** double-click `start.bat`.
-**macOS / Linux:** `./start.sh`
+**Windows:** double-click `start.bat`. **macOS / Linux:** `./start.sh`.
 
-On first run it creates `.env` and opens it. Fill in the keys, save, and run it again. It installs
-the Python packages, starts the server and opens http://localhost:8765.
+First run creates `.env` and opens it: add the keys, save, run again. It installs Python packages,
+builds the web app once (needs Node 20+), starts the server and opens http://localhost:8765.
 
-Manual:
+Developing the UI with hot reload:
 ```bash
-pip install -r backend/requirements.txt
-cd backend && python app.py
+cd backend && python app.py                                    # API on :8765
+cd web && NEXT_PUBLIC_API=http://localhost:8765 npm run dev    # UI on :3000
 ```
-
-Then in the app: enter your name, click **Swiggy Food**, **Instamart** and **Zomato** at the top to
-connect each, and search.
-
-Requirements: Python 3.11+, a Scrapingdog API key with credits, a Gemini API key
-(free at [aistudio.google.com](https://aistudio.google.com)).
+Rebuild what `start.bat` serves with `cd web && npm run build`.
 
 ---
 
 ## Configuration
 
-`.env` in the project root (`.env.example` lists every key):
+`.env` in the project root:
 
 | Key | Required | What |
 |---|---|---|
 | `SCRAPINGDOG_API_KEY` | yes | All web data |
-| `GEMINI_API_KEY` | yes | Dish matching, coupon and price extraction |
-| `OPENROUTER_API_KEY` | no | Fallback LLM when Gemini is rate-limited |
-| `APP_SECRET` | auto | Encrypts stored logins; generated on first run. Changing it logs everyone out |
-| `PORT` | no | Defaults to 8765. Swiggy only accepts the `localhost:8765` redirect |
+| `GEMINI_API_KEY` | yes | Dish matching, coupons, idea card |
+| `OPENROUTER_API_KEY` | no | Fallback LLM |
+| `APP_SECRET` | auto | Encrypts stored logins; generated on first run |
+| `SCRAPINGDOG_CONCURRENCY` | no | Max in-flight Scrapingdog calls, default 5 (match your plan) |
+| `FRONTEND_URL` | no | Where to return after connecting an account; default `/`, set `http://localhost:3000` for `next dev` |
 
-Estimates you can tune in `backend/compare.py`:
-
-| Constant | Default | Meaning |
-|---|---|---|
-| `ZOMATO_FEES` | ₹35 delivery, ₹12 platform, 5% GST | Added to Zomato menu prices |
-| `COURIERS` | Rapido ₹25 + ₹8/km, Porter ₹45 + ₹10/km | Rider fee; the cheaper one is shown |
-| `MAX_LOCAL_KM` | 8 | Restaurants further away get no direct-pickup row |
+Estimates in `backend/compare.py`: `ZOMATO_FEES` (₹35 delivery, ₹12 platform, 5% GST),
+`COURIERS` (Rapido ₹25 + ₹8/km, Porter ₹45 + ₹10/km), `MAX_LOCAL_KM` (8).
 
 ---
 
@@ -221,34 +220,30 @@ Estimates you can tune in `backend/compare.py`:
 
 | Method | Path | What |
 |---|---|---|
-| `GET` | `/` | The app |
-| `POST` | `/api/login` | `{name}` → sets the session cookie |
-| `GET` | `/api/me` | Which accounts are connected |
-| `GET` | `/connect/{food\|im\|zomato}` | Starts that platform's sign-in |
-| `GET` | `/callback` | OAuth redirect target; saves the token |
-| `GET` | `/api/compare?q=&kind=food\|grocery&area=&city=&lat=&lng=` | The comparison: `{rows, errors, coupons}` |
-| `POST` | `/api/order` | `{o, confirm}`: `confirm:false` builds the cart and returns the bill, `confirm:true` places it |
-| `GET` | `/api/tools/{vertical}` | Debug: the live MCP tool list for a connected platform |
-
-A comparison row:
-```json
-{"platform": "Direct + Rapido Parcel", "restaurant": "Rs.99 Family Dhaba, Malviya Nagar",
- "item": "Paneer Butter Masala", "item_price": 99, "total": 143, "estimate": true,
- "km": 2.4, "rating": 4.3, "link": "https://www.rapido.bike/",
- "note": "Menu price + Rapido Parcel ≈ ₹44 for 2.4 km"}
-```
+| `POST` | `/api/login` | `{name}` → session cookie |
+| `POST` | `/api/profile` | `{diet: any\|veg, budget}` |
+| `GET` | `/api/me` | connected accounts, profile, budget status |
+| `GET` | `/api/compare?q=&kind=food\|grocery&area=&city=&lat=&lng=` | **SSE stream**: `lane` events, `coupons`, `done` |
+| `POST` | `/api/order` | `{o, confirm}`: builds the cart and returns the bill, or places it |
+| `GET` | `/api/foryou` | learned quick searches + today's idea |
+| `POST` | `/api/event` | log an "open" for learning |
+| `GET` | `/connect/{food\|im\|zomato}` | start that account's sign-in |
+| `GET` | `/callback` | OAuth redirect target |
+| `GET` | `/api/tools/{vertical}` | debug: live MCP tool list |
 
 ---
 
 ## Data model
 
-SQLite at `backend/data.db` (git-ignored):
+SQLite `backend/data.db` (git-ignored):
 
-| Table | Columns | Holds |
-|---|---|---|
-| `users` | `id, name` | One row per person |
-| `tokens` | `user_id, vertical, access, refresh` | Per-platform OAuth tokens, Fernet-encrypted |
-| `kv` | `k, v` | OAuth client ids per auth server, and the Scrapingdog response cache |
+| Table | Holds |
+|---|---|
+| `users` | id, name |
+| `profiles` | diet, monthly budget |
+| `events` | search / open / order with platform, item, restaurant, amount, time |
+| `tokens` | per-platform OAuth tokens, Fernet-encrypted |
+| `kv` | OAuth client ids, Scrapingdog + LLM cache, daily idea cards |
 
 ---
 
@@ -257,21 +252,19 @@ SQLite at `backend/data.db` (git-ignored):
 ```bash
 cd backend && python -m pytest -q
 ```
-
-Covers the courier fee choice, road distance, Zomato menu parsing, nested MCP payload parsing,
-session cookie signing (forged cookies are refused), and that Scrapingdog errors never expose the API key.
+Courier choice, road distance, Zomato parsing, MCP payload parsing, cookie signing (forged cookies
+refused), API key never in error messages, grocery size/word/head-noun matching, branch name matching.
 
 ---
 
 ## Security and privacy
 
-- Platform logins happen on Swiggy's and Zomato's own pages. BiteAhead only receives an access token.
-- Tokens are encrypted at rest with Fernet; the session cookie is encrypted and `HttpOnly`.
-- OAuth uses PKCE and a random `state`; an unknown state is refused.
-- `.env`, the database and logs are git-ignored.
-- Error messages from Scrapingdog are rewritten so the API key never reaches the browser.
-- Only public pages are read through Scrapingdog. BiteAhead does not automate logged-in browser
-  sessions or get around any site's bot protection.
+- Platform logins happen on Swiggy's and Zomato's own pages; BiteAhead only receives a token, stored
+  encrypted. The session cookie is encrypted and `HttpOnly`.
+- OAuth uses PKCE and a random `state`; unknown states are refused.
+- Scrapingdog errors are rewritten so the API key never reaches the browser.
+- Only public pages and official APIs are used. BiteAhead does not automate logged-in browser sessions
+  or get around any site's bot protection.
 
 ---
 
@@ -279,19 +272,21 @@ session cookie signing (forged cookies are refused), and that Scrapingdog errors
 
 ```
 BiteAhead/
-├── start.bat / start.sh     double-click / one-command start
-├── .env.example             keys to fill in
+├── start.bat / start.sh       one-click start (installs, builds web once, runs)
 ├── backend/
-│   ├── app.py               FastAPI routes, login, serves the page
-│   ├── compare.py           food, grocery and order logic; fee estimates
-│   ├── sources.py           Scrapingdog calls + cache, Zomato menu parser, Gemini helpers, coupons
-│   ├── mcp.py               MCP client (Swiggy Food, Instamart, Zomato)
-│   ├── auth.py              per-user OAuth 2.1 + PKCE with dynamic client registration
-│   ├── store.py             SQLite: users, encrypted tokens, key-value cache
-│   ├── test_logic.py        tests
-│   └── requirements.txt
-└── web/
-    └── index.html           the whole UI
+│   ├── app.py                 routes, SSE stream, serves web/out
+│   ├── compare.py             lanes: Swiggy, Zomato, pickup, famous, 6 grocery apps; ordering
+│   ├── learn.py               14-day-decay weights, usual, for-you, idea card, budget
+│   ├── sources.py             Scrapingdog calls (cache, concurrency, retry), Zomato parser, Gemini
+│   ├── mcp.py / auth.py       MCP client + per-user OAuth (Swiggy, Zomato)
+│   ├── store.py               SQLite
+│   └── test_logic.py
+└── web/                       Next.js app
+    └── src/
+        ├── app/               layout, page, design tokens (globals.css)
+        ├── components/app/    header, logo, onboarding
+        ├── components/compare search hero, results lanes, order sheet, for-you
+        └── lib/               api client, platforms, motion, design helpers
 ```
 
 ---
@@ -300,32 +295,30 @@ BiteAhead/
 
 | Part | State |
 |---|---|
-| Name sign-in, multi-user, encrypted token storage | ✅ Working, tested |
-| Zomato prices from public menus | ✅ Working (e.g. ₹99 dish → ₹151 estimated total) |
-| Direct pickup + cheaper of Rapido / Porter | ✅ Working (real Maps distance; rider fee is a formula) |
-| Coupon codes | ✅ Working (codes found on the web, not yet tried in a cart) |
-| Grocery prices for Blinkit, Zepto, Flipkart, BigBasket, Amazon | 🟡 Built; prices confirmed manually, full run pending Scrapingdog credits |
-| Swiggy Food real bill + ordering | 🟡 Built; needs an account connected to verify live |
-| Instamart price + checkout | 🟡 Built; needs an account connected to verify live |
-| Zomato MCP | 🟠 Sign-in works; bill and ordering get wired once its tool list is visible |
+| Onboarding, profile, budget meter, multi-user | ✅ tested in the browser |
+| Zomato prices with dish photos (5 restaurants) | ✅ |
+| Direct pickup (nearest branch, rider fee, reviews) | ✅ |
+| Famous in town | ✅ |
+| Groceries: Instamart, Blinkit, Flipkart, Amazon, Zepto, BigBasket | ✅ |
+| Coupons, learning, For-you chips | ✅ |
+| Streaming lanes, light + dark | ✅ |
+| Swiggy Food / Instamart real bill + ordering | 🟡 built; needs an account connected to verify live |
+| Zomato MCP bill + ordering | 🟠 sign-in works; wiring follows once its tool list is visible |
 
 ---
 
 ## Known limits
 
-- **Zomato and rider fees are estimates.** Check them against the apps and update `compare.py`.
-- **Grocery prices outside Instamart are Google's listed price**, not your pincode's live price, and
-  Flipkart's listed price may differ from Flipkart Minutes.
-- **Opening a Swiggy order replaces what's in your Swiggy cart.**
-- **The Swiggy sign-in only redirects to `localhost:8765`**, so the app runs locally for now.
-- **Gemini's free tier rate-limits** bursts of calls; matching falls back to word overlap.
-- **Login state for an in-progress sign-in is kept in memory**; restarting the server mid-login means
-  clicking Connect again.
+- Zomato and rider fees are estimates; check them against the apps and update `compare.py`.
+- Zepto and BigBasket prices are Google-listed, not your pincode's live price.
+- Opening a Swiggy order replaces what's in your Swiggy cart.
+- Swiggy's sign-in only redirects to `localhost:8765`, so the app runs locally.
+- Gemini's free tier rate-limits bursts; matching falls back to word overlap.
 
 ---
 
 ## How we used AI tools
 
-Built with **Claude Code**: research on comparable apps and the Swiggy and Zomato MCP servers,
-probing Scrapingdog's APIs, writing the backend and UI, tests, and this README. Every live result
-quoted above was run against the real APIs during development.
+Built with **Claude Code**: research on comparable apps, the Swiggy and Zomato MCP servers and
+Scrapingdog's APIs; probing every API live; writing the backend, the UI, tests and this README. Every
+live result described above was run against the real APIs during development.
