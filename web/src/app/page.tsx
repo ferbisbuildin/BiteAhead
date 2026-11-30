@@ -234,7 +234,7 @@ export default function Home() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="flex min-h-dvh flex-col bg-background">
-        <AppHeader live={live} address={address} />
+        <AppHeader address={address} />
         {tabs}
         {dailyProfile === undefined ? (
           <Spinner className="flex-1" note={profileFailed ? "Can't reach BiteAhead, retrying…" : undefined} />

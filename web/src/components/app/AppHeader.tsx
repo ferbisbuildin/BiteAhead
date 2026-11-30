@@ -4,7 +4,6 @@ import { useRef } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 
-import { cn } from "@/lib/utils";
 import type { SwiggyAddress } from "@/lib/types";
 import { DUR, EASE, prefersReducedMotion } from "@/lib/motion";
 import { MapPin, Moon, Sun } from "lucide-react";
@@ -13,13 +12,7 @@ import { LogoMark } from "./Logo";
 
 gsap.registerPlugin(useGSAP);
 
-export function AppHeader({
-  live,
-  address,
-}: {
-  live: boolean;
-  address: SwiggyAddress | null;
-}) {
+export function AppHeader({ address }: { address: SwiggyAddress | null }) {
   const rootRef = useRef<HTMLElement>(null);
   const { resolvedTheme, setTheme } = useTheme();
 
@@ -76,22 +69,6 @@ export function AppHeader({
           <Sun className="hidden size-4 dark:block" aria-hidden />
           <Moon className="size-4 dark:hidden" aria-hidden />
         </button>
-        <span
-          className={cn(
-            "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold leading-[1.4]",
-            live
-              ? "border-success/25 bg-success/12 text-success"
-              : "border-border bg-muted/60 text-muted-foreground"
-          )}
-        >
-          <span
-            className={cn(
-              "size-1.5 rounded-full",
-              live ? "bg-success animate-pulse" : "bg-muted-foreground"
-            )}
-          />
-          {live ? "Swiggy connected" : "Swiggy not connected"}
-        </span>
       </div>
     </header>
   );
