@@ -23,6 +23,9 @@ export interface Row {
   link?: string;
   note?: string;
   reviews?: { rating: number; text: string; when: string }[];
+  usual?: boolean;
+  price_range?: string;
+  open_state?: string;
   order?: Record<string, string> | null;
 }
 
@@ -33,6 +36,11 @@ export type StreamEvent =
   | { type: "lane"; platform: string; rows: Row[]; error?: LaneError }
   | { type: "coupons"; platform: string; coupons: Coupon[] }
   | { type: "done" };
+
+export interface Profile { diet: "any" | "veg"; budget: number | null }
+export interface Budget { budget: number | null; spent: number; left: number | null; days_left: number }
+export interface Me { connected: Record<string, boolean>; profile: Profile; budget: Budget }
+export interface Idea { title: string; why: string; items: string[] }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -50,9 +58,14 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  me: () => call<{ connected: Record<string, boolean> }>("/api/me"),
+  me: () => call<Me>("/api/me"),
+  saveProfile: (p: Profile) => call<Profile>("/api/profile", { method: "POST", body: JSON.stringify(p) }),
+  forYou: () => call<{ searches: { kind: Kind; q: string }[]; idea: Idea | null }>("/api/foryou"),
+  opened: (r: Row) =>
+    call("/api/event", { method: "POST", body: JSON.stringify({ kind: "open", platform: r.platform, item: r.item, restaurant: r.restaurant ?? "" }) }).catch(() => {}),
   login: (name: string) => call<{ name: string }>("/api/login", { method: "POST", body: JSON.stringify({ name }) }),
-  order: (o: Record<string, string>, confirm = false) =>
+  /** `o` carries the row's item, restaurant and amount too, so a placed order counts toward the budget. */
+  order: (o: Record<string, string | number>, confirm = false) =>
     call<{ cart?: unknown; placed?: { message?: string } }>("/api/order", {
       method: "POST",
       body: JSON.stringify({ o, confirm }),

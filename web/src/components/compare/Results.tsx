@@ -35,8 +35,8 @@ function RatingPill({ value }: { value: number | string }) {
 
 /* ---------------- best pick ---------------- */
 
-export function BestPick({ best, worst, query, running, onOrder }: {
-  best: Row | null; worst: Row | null; query: string; running: boolean; onOrder: (r: Row) => void;
+export function BestPick({ best, worst, query, running, onOrder, budgetLeft }: {
+  best: Row | null; worst: Row | null; query: string; running: boolean; onOrder: (r: Row) => void; budgetLeft?: number | null;
 }) {
   if (!best) {
     return (
@@ -86,6 +86,11 @@ export function BestPick({ best, worst, query, running, onOrder }: {
           </p>
         )}
         {best.note && <p className="text-sm text-muted-foreground">{best.note}</p>}
+        {budgetLeft != null && best.total! > budgetLeft && (
+          <p className="flex w-fit items-center gap-1.5 rounded-xl bg-warning/12 px-3 py-2 text-sm font-bold text-warning">
+            <AlertTriangle className="size-4" aria-hidden /> This takes you {formatINR(best.total! - Math.max(budgetLeft, 0))} over this month&apos;s budget
+          </p>
+        )}
         <div className="mt-auto flex flex-wrap gap-2 pt-1">
           <RowAction row={best} onOrder={onOrder} big />
         </div>
@@ -161,6 +166,7 @@ export function PlatformLane({ lane, bestRow, onOrder }: { lane: Lane; bestRow: 
 
 function friendly(e: LaneError) {
   if (/403|limit/i.test(e.error)) return "Scrapingdog credits ran out. Add a key with credits to .env.";
+  if (/429/.test(e.error)) return "Too many lookups at once. Search again in a moment.";
   if (/expired/i.test(e.error)) return "Your login expired. Connect again to see the real bill.";
   return e.error;
 }
@@ -179,19 +185,22 @@ function OptionRow({ row, best, onOrder }: { row: Row; best: boolean; onOrder: (
             {row.restaurant && <span className="truncate">{row.restaurant}</span>}
             {row.qty && <span>{row.qty}</span>}
             {row.rating && <span className="inline-flex items-center gap-0.5 font-bold text-rating"><Star className="size-3 fill-current" aria-hidden />{row.rating}</span>}
+            {row.km != null && row.platform === "Famous in town" && <span>{row.km} km</span>}
+            {row.open_state && <span className={/open/i.test(row.open_state) && !/closed/i.test(row.open_state) ? "text-success" : ""}>{row.open_state}</span>}
+            {row.usual && <span className="rounded-full bg-brand-500/10 px-1.5 font-bold text-brand-600">Your usual</span>}
             {out && <span className="font-bold text-warning">Out of stock nearby</span>}
           </p>
         </div>
-        <div className="shrink-0 text-right">
-          <p className="font-heading text-lg font-extrabold leading-none tabular-nums">{row.total != null ? formatINR(row.total) : "—"}</p>
+        {(row.platform !== "Famous in town" || row.price_range) && <div className="shrink-0 text-right">
+          <p className="font-heading text-lg font-extrabold leading-none tabular-nums">{row.total != null ? formatINR(row.total) : row.price_range || "—"}</p>
           {row.mrp && row.total && row.mrp > row.total ? (
             <p className="text-xs text-muted-foreground line-through tabular-nums">{formatINR(row.mrp)}</p>
           ) : (
-            <p className="text-[11px] text-muted-foreground">{row.total == null ? "not listed" : row.estimate ? "est." : "real bill"}</p>
+            <p className="text-[11px] text-muted-foreground">{row.platform === "Famous in town" ? "per person" : row.total == null ? "not listed" : row.estimate ? "est." : "real bill"}</p>
           )}
-        </div>
+        </div>}
       </div>
-      {row.platform === "Direct pickup" ? <PickupDetails row={row} /> : row.note && <p className="line-clamp-2 text-xs text-muted-foreground">{row.note}</p>}
+      {row.platform === "Direct pickup" || row.platform === "Famous in town" ? <PickupDetails row={row} /> : row.note && <p className="line-clamp-2 text-xs text-muted-foreground">{row.note}</p>}
       <RowAction row={row} onOrder={onOrder} />
     </li>
   );
@@ -200,7 +209,7 @@ function OptionRow({ row, best, onOrder }: { row: Row; best: boolean; onOrder: (
 function PickupDetails({ row }: { row: Row }) {
   return (
     <div className="flex flex-col gap-1.5 text-xs">
-      <p className="flex items-center gap-1.5 font-semibold text-foreground"><Bike className="size-3.5 text-brand-500" aria-hidden /> {row.note}</p>
+      {row.via && <p className="flex items-center gap-1.5 font-semibold text-foreground"><Bike className="size-3.5 text-brand-500" aria-hidden /> {row.note}</p>}
       {row.address && <p className="flex items-start gap-1.5 text-muted-foreground"><MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden /> <span className="line-clamp-2">{row.address}</span></p>}
       {row.phone && <a href={`tel:${row.phone}`} className="flex items-center gap-1.5 font-semibold text-brand-600 hover:underline"><Phone className="size-3.5" aria-hidden /> {row.phone}</a>}
       {row.reviews?.slice(0, 1).map((r, i) => (
@@ -221,10 +230,12 @@ function RowAction({ row, onOrder, big }: { row: Row; onOrder: (r: Row) => void;
     );
   }
   if (!row.link) return null;
-  const label = row.platform === "Direct pickup" ? `Book ${row.via?.split(" ")[0] ?? "rider"}` : `Open ${row.platform}`;
+  const label = row.platform === "Direct pickup" ? `Book ${row.via?.split(" ")[0] ?? "rider"}`
+    : row.platform === "Famous in town" ? "Open in Google Maps" : `Open ${row.platform}`;
   return (
     <a
       href={row.link}
+      onClick={() => api.opened(row)}
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
@@ -279,7 +290,7 @@ export function OrderSheet({ row, onClose }: { row: Row | null; onClose: () => v
     if (!row?.order) return;
     let live = true;
     queueMicrotask(() => live && setState("building"));
-    api.order(row.order).then(
+    api.order(orderPayload(row)).then(
       (r) => { if (live) { setLines(billLines(r.cart)); setState("ready"); } },
       (e) => { if (live) { setMsg(e.message); setState("error"); } }
     );
@@ -289,7 +300,7 @@ export function OrderSheet({ row, onClose }: { row: Row | null; onClose: () => v
   const place = async () => {
     setState("placing");
     try {
-      const r = await api.order(row!.order!, true);
+      const r = await api.order(orderPayload(row!), true);
       setMsg(r.placed?.message || `${row!.platform} confirmed your order.`);
       setState("placed");
     } catch (e) { setMsg((e as Error).message); setState("error"); }
@@ -345,6 +356,9 @@ export function OrderSheet({ row, onClose }: { row: Row | null; onClose: () => v
     </AnimatePresence>
   );
 }
+
+/** The order plus what it is and costs, so a placed order counts toward the budget and the learning. */
+const orderPayload = (r: Row) => ({ ...r.order!, item: r.item, restaurant: r.restaurant ?? "", amount: r.total ?? 0 });
 
 /** Pull the rupee lines (items, fees, taxes, to pay) out of whatever shape the cart came back in. */
 function billLines(cart: unknown): [string, number][] {

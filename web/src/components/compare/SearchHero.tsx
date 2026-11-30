@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, MapPin, Search, Soup, ShoppingBasket } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -11,16 +11,22 @@ import { Button } from "@/components/ui/button";
 
 export interface Query { kind: Kind; q: string; area: string; city: string }
 
-export function SearchHero({ busy, onSearch }: { busy: boolean; onSearch: (q: Query) => void }) {
+export function SearchHero({ busy, onSearch, current }: { busy: boolean; onSearch: (q: Query) => void; current: Query | null }) {
   const [kind, setKind] = useState<Kind>("food");
   const [q, setQ] = useState("");
   const [area, setArea] = useState("");
   const [city, setCity] = useState("Jaipur");
+  // a search started elsewhere (a "For you" chip) shows up in the box too
+  useEffect(() => {
+    if (!current) return;
+    queueMicrotask(() => { setKind(current.kind); setQ(current.q); });
+  }, [current]);
 
   const submit = (text = q) => {
     if (!text.trim() || busy) return;
     setQ(text);
     onSearch({ kind, q: text.trim(), area: area.trim(), city: city.trim() || "Jaipur" });
+    localStorage.setItem("ba_place", JSON.stringify({ area: area.trim(), city: city.trim() || "Jaipur" }));
   };
 
   return (

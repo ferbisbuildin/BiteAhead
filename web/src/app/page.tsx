@@ -5,14 +5,24 @@ import { MotionConfig } from "framer-motion";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { api, ApiError, type Coupon, type Row } from "@/lib/api";
+import { api, ApiError, type Budget, type Coupon, type Kind, type Profile, type Row } from "@/lib/api";
 import { PLATFORMS } from "@/lib/platforms";
 import { AppHeader } from "@/components/app/AppHeader";
 import { Welcome } from "@/components/app/Welcome";
 import { SearchHero, type Query } from "@/components/compare/SearchHero";
 import { BestPick, CouponStrip, OrderSheet, PlatformLane, type Lane } from "@/components/compare/Results";
+import { ForYou } from "@/components/compare/ForYou";
 
-type Me = { name: string | null; connected: Record<string, boolean> };
+type Me = { name: string | null; connected: Record<string, boolean>; budget?: Budget };
+
+/** The area and city of the last search, for searches started from a "For you" chip. */
+function lastPlace(): { area: string; city: string } {
+  try {
+    return { area: "", city: "Jaipur", ...JSON.parse(localStorage.getItem("ba_place") || "{}") };
+  } catch {
+    return { area: "", city: "Jaipur" };
+  }
+}
 
 export default function Home() {
   // undefined = still asking the server, null = no session yet
@@ -32,18 +42,23 @@ export default function Home() {
       { timeout: 5000 }
     );
     api.me().then(
-      (r) => setMe({ name: localStorage.getItem("ba_name"), connected: r.connected }),
+      (r) => setMe({ name: localStorage.getItem("ba_name"), connected: r.connected, budget: r.budget }),
       (e) => setMe(e instanceof ApiError && e.status === 401 ? null : { name: null, connected: {} })
     );
     return () => stop.current?.();
   }, []);
 
-  const start = useCallback(async (name: string) => {
+  const refreshMe = useCallback(() => {
+    api.me().then((r) => setMe((m) => (m ? { ...m, connected: r.connected, budget: r.budget } : m)), () => {});
+  }, []);
+
+  const start = useCallback(async (name: string, profile: Profile) => {
     try {
       await api.login(name);
+      await api.saveProfile(profile);
       localStorage.setItem("ba_name", name);
       const r = await api.me();
-      setMe({ name, connected: r.connected });
+      setMe({ name, connected: r.connected, budget: r.budget });
     } catch {
       toast.error("Couldn't reach BiteAhead. Is the server running?");
     }
@@ -107,18 +122,19 @@ export default function Home() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="flex min-h-dvh flex-col bg-background">
-        <AppHeader name={me.name} connected={me.connected} />
-        <SearchHero busy={running} onSearch={search} />
+        <AppHeader name={me.name} connected={me.connected} budget={me.budget} />
+        <SearchHero busy={running} onSearch={search} current={query} />
+        {!query && <ForYou onSearch={(kind: Kind, q: string) => search({ kind, q, ...lastPlace() })} />}
         {query && (
           <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-5 py-8 lg:px-8">
-            <BestPick best={best} worst={worst} query={query.q} running={running} onOrder={setOrdering} />
+            <BestPick best={best} worst={worst} query={query.q} running={running} onOrder={setOrdering} budgetLeft={me.budget?.left} />
             <CouponStrip coupons={coupons} />
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {ordered.map((l) => <PlatformLane key={l.platform} lane={l} bestRow={best} onOrder={setOrdering} />)}
             </div>
           </main>
         )}
-        <OrderSheet row={ordering} onClose={() => setOrdering(null)} />
+        <OrderSheet row={ordering} onClose={() => { setOrdering(null); refreshMe(); }} />
       </div>
     </MotionConfig>
   );

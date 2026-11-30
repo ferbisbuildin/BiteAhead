@@ -23,6 +23,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse 
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 import compare  # noqa: E402
+import learn  # noqa: E402
 import store  # noqa: E402
 import auth  # noqa: E402
 from mcp import MCP, MCPError, URLS  # noqa: E402
@@ -54,7 +55,34 @@ def login(resp: Response, name: str = Body(embed=True)):
 @app.get("/api/me")
 def me(sid: str | None = Cookie(None)):
     uid = _uid(sid)
-    return {"connected": {v: bool(store.get_token(uid, v)[0]) for v in URLS}}
+    return {"connected": {v: bool(store.get_token(uid, v)[0]) for v in URLS},
+            "profile": store.profile(uid), "budget": learn.budget_status(uid)}
+
+
+@app.post("/api/profile")
+def save_profile(diet: str = Body("any", embed=True), budget: int | None = Body(None, embed=True),
+                 sid: str | None = Cookie(None)):
+    if diet not in ("any", "veg"):
+        raise HTTPException(400, "diet must be any or veg")
+    if budget is not None and not 0 < budget <= 1_000_000:
+        raise HTTPException(400, "budget must be between ₹1 and ₹10,00,000")
+    return store.profile(_uid(sid), diet, budget, save=True)
+
+
+@app.get("/api/foryou")
+def for_you(sid: str | None = Cookie(None)):
+    uid = _uid(sid)
+    return {"searches": learn.for_you(uid), "idea": learn.idea(uid)}
+
+
+@app.post("/api/event")
+def event(kind: str = Body(embed=True), platform: str = Body("", embed=True), item: str = Body("", embed=True),
+          restaurant: str = Body("", embed=True), sid: str | None = Cookie(None)):
+    """The user opened an option in another app: a weaker signal than an order, still worth learning."""
+    if kind != "open":
+        raise HTTPException(400, "only open events are logged here")
+    store.log(_uid(sid), "open", platform, item, restaurant)
+    return {"ok": True}
 
 
 @app.get("/connect/{vertical}")
@@ -105,7 +133,11 @@ def compare_api(q: str, kind: str = "food", area: str = "", city: str = "Jaipur"
 @app.post("/api/order")
 def order(o: dict = Body(embed=True), confirm: bool = Body(False, embed=True), sid: str | None = Cookie(None)):
     uid = _uid(sid)
-    return _with_refresh(uid, lambda: compare.order(uid, o, confirm))
+    res = _with_refresh(uid, lambda: compare.order(uid, o, confirm))
+    if confirm:  # placed: counts toward the month's budget and teaches what they like
+        store.log(uid, "order", o.get("platform", ""), o.get("item", ""), o.get("restaurant", ""),
+                  float(o.get("amount") or 0))
+    return res
 
 
 @app.get("/api/tools/{vertical}")

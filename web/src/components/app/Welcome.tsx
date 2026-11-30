@@ -7,6 +7,9 @@ import { motion } from "framer-motion";
 import { ArrowRight, Loader2 } from "lucide-react";
 
 import { DUR, EASE, prefersReducedMotion } from "@/lib/motion";
+import { cn } from "@/lib/utils";
+import { focusRing } from "@/lib/design";
+import type { Profile } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { LottiePlayer } from "@/components/ui/LottiePlayer";
@@ -14,8 +17,10 @@ import { LogoMark } from "./Logo";
 
 gsap.registerPlugin(useGSAP);
 
-export function Welcome({ onStart }: { onStart: (name: string) => Promise<void> }) {
+export function Welcome({ onStart }: { onStart: (name: string, profile: Profile) => Promise<void> }) {
   const [name, setName] = useState("");
+  const [diet, setDiet] = useState<Profile["diet"]>("any");
+  const [budget, setBudget] = useState("");
   const [busy, setBusy] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -30,7 +35,8 @@ export function Welcome({ onStart }: { onStart: (name: string) => Promise<void> 
   const start = async () => {
     if (!name.trim() || busy) return;
     setBusy(true);
-    await onStart(name.trim());
+    const b = parseInt(budget.replace(/[^0-9]/g, ""), 10);
+    await onStart(name.trim(), { diet, budget: b > 0 ? b : null });
     setBusy(false);
   };
 
@@ -69,6 +75,32 @@ export function Welcome({ onStart }: { onStart: (name: string) => Promise<void> 
               onKeyDown={(e) => e.key === "Enter" && start()}
               autoFocus
             />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <fieldset>
+              <legend className="mb-1.5 block text-sm font-medium leading-[1.4] text-muted-foreground">You eat</legend>
+              <div className="flex gap-1 rounded-lg bg-muted p-1" role="radiogroup">
+                {(["any", "veg"] as const).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    role="radio"
+                    aria-checked={diet === d}
+                    onClick={() => setDiet(d)}
+                    className={cn("flex-1 rounded-md py-1.5 text-sm font-bold transition", focusRing,
+                      diet === d ? "bg-card text-foreground shadow-soft" : "text-muted-foreground hover:text-foreground")}
+                  >
+                    {d === "veg" ? "Veg only" : "Everything"}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <div>
+              <label htmlFor="welcome-budget" className="mb-1.5 block text-sm font-medium leading-[1.4] text-muted-foreground">
+                Monthly budget <span className="font-normal">(optional)</span>
+              </label>
+              <Input id="welcome-budget" inputMode="numeric" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="₹ 5,000" />
+            </div>
           </div>
           <Button onClick={start} disabled={!name.trim() || busy} size="lg" className="mt-1 w-full">
             {busy ? <Loader2 className="size-4 animate-spin" strokeWidth={2.4} /> : <>Start comparing <ArrowRight className="size-4" strokeWidth={2.4} /></>}

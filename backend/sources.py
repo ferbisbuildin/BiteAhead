@@ -1,9 +1,11 @@
 """Scrapingdog (Google SERP, Google Maps, page scrape) + one LLM call helper."""
+import hashlib
 import html
 import json
 import math
 import os
 import re
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote_plus
@@ -23,6 +25,8 @@ class ScrapingdogError(Exception):
 
 
 CACHE_S = 6 * 3600  # repeat searches cost no credits and return instantly
+# the account allows this many requests in flight; one search fans out wider than that
+_slots = threading.BoundedSemaphore(int(os.environ.get("SCRAPINGDOG_CONCURRENCY", 5)))
 
 
 def _sd(path, **params):
@@ -32,7 +36,12 @@ def _sd(path, **params):
         t, body = hit.split("\n", 1)
         if time.time() - float(t) < CACHE_S:
             return body
-    r = _http.get(f"{SD}/{path}", params={"api_key": os.environ["SCRAPINGDOG_API_KEY"], **params})
+    for attempt in range(4):
+        with _slots:
+            r = _http.get(f"{SD}/{path}", params={"api_key": os.environ["SCRAPINGDOG_API_KEY"], **params})
+        if r.status_code != 429 or attempt == 3:
+            break
+        time.sleep(1.5 * (attempt + 1))  # "too many requests": wait for a slot to free up
     if r.status_code >= 400:  # own message: httpx's includes the URL, which carries the API key
         raise ScrapingdogError(f"Scrapingdog {path} {r.status_code}: {r.text[:160]}")
     store.kv(key, f"{time.time()}\n{r.text}")
@@ -161,7 +170,21 @@ _LLMS = [
 
 
 def llm_json(prompt):
-    """Ask for JSON, return the parsed value, or None if every provider fails."""
+    """Ask for JSON, return the parsed value, or None if every provider fails.
+    Answers are cached a day by prompt: the same menu and question never pays for a second call."""
+    key = "llm:" + hashlib.sha256(prompt.encode()).hexdigest()
+    hit = store.kv(key)
+    if hit:
+        t, body = hit.split("\n", 1)
+        if time.time() - float(t) < 86400:
+            return json.loads(body)
+    got = _llm_json(prompt)
+    if got is not None:
+        store.kv(key, f"{time.time()}\n{json.dumps(got)}")
+    return got
+
+
+def _llm_json(prompt):
     for env, url, model in _LLMS:
         if not os.environ.get(env):
             continue
@@ -176,12 +199,14 @@ def llm_json(prompt):
     return None
 
 
-def same_dish(dish, names):
+def same_dish(dish, names, veg=False):
     """Indices of names that are the dish the user asked for (LLM; word-overlap fallback)."""
     if not names:
         return []
     got = llm_json(f'User wants: "{dish}". Which of these menu items are that dish (combos that '
-                   f'include it count only if it is the main item)? Return a JSON list of indices.\n'
+                   f'include it count only if it is the main item)?'
+                   + (" The user is vegetarian: leave out anything with meat, chicken, fish or egg." if veg else "")
+                   + ' Return a JSON list of indices.\n'
                    + "\n".join(f"{i}: {n}" for i, n in enumerate(names)))
     got = [i for i in got if isinstance(i, int) and 0 <= i < len(names)] if isinstance(got, list) else []
     if got:

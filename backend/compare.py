@@ -4,12 +4,14 @@
 Every row: platform, item, total (what you pay, or None), estimate (True unless it's a real bill), plus
 optional restaurant/qty/image/link/order/note.
 """
+import math
 import re
 import time
 from difflib import SequenceMatcher
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import quote_plus
 
+import learn
 import sources
 import store
 from mcp import MCP, MCPError, find, first_list
@@ -20,7 +22,7 @@ COURIERS = {"Rapido Parcel": (25, 8), "Porter 2-wheeler": (45, 10)}  # (base ₹
 MAX_LOCAL_KM = 8
 _coupon_cache = {}
 
-FOOD = ["Swiggy", "Zomato", "Direct pickup"]
+FOOD = ["Swiggy", "Zomato", "Direct pickup", "Famous in town"]
 GROCERY = ["Instamart", "Blinkit", "Zepto", "Flipkart", "Amazon", "BigBasket"]
 
 
@@ -48,12 +50,12 @@ def _swiggy_address(mcp):
     return str(addrs[0].get("id") or addrs[0].get("addressId"))
 
 
-def swiggy_food(uid, dish):
+def swiggy_food(uid, dish, veg=False):
     mcp = MCP("food", store.get_token(uid, "food")[0])
     addr = _swiggy_address(mcp)
     items = first_list(mcp.tool("search_menu", addressId=addr, query=dish))
     names = [i.get("name", "") for i in items]
-    picks = sorted((items[i] for i in sources.same_dish(dish, names)),
+    picks = sorted((items[i] for i in sources.same_dish(dish, names, veg)),
                    key=lambda i: float(i.get("price") or i.get("finalPrice") or 9e9))[:3]
     rows = []
     for n, it in enumerate(picks):
@@ -76,10 +78,10 @@ def swiggy_food(uid, dish):
     return rows
 
 
-def zomato_food(dish, area, city):
+def zomato_food(dish, area, city, veg=False):
     menus = sources.zomato_menus(dish, area, city)
     with ThreadPoolExecutor(len(menus) or 1) as ex:  # one LLM match per menu, in parallel
-        matches = list(ex.map(lambda m: sources.same_dish(dish, [n for n, _, _ in m["items"]])[:1], menus))
+        matches = list(ex.map(lambda m: sources.same_dish(dish, [n for n, _, _ in m["items"]], veg)[:1], menus))
     rows = []
     for menu, idx in zip(menus, matches):
         for i in idx:
@@ -128,6 +130,25 @@ def local_rows(app_rows, lat, lng):
 
     with ThreadPoolExecutor(3) as ex:
         return sorted((x for x in ex.map(one, picks) if x), key=lambda x: x["total"])
+
+
+def famous(dish, city, lat, lng):
+    """The places people rate best for this dish in the city, delivery or not: rating weighted by
+    how many reviews back it up, with the map, phone, hours and a recent review."""
+    places = [p for p in sources.maps(f"best {dish} in {city}", lat, lng)
+              if p.get("rating") and p.get("gps_coordinates")]
+    places.sort(key=lambda p: -float(p["rating"]) * math.log10(int(p.get("reviews") or 0) + 10))
+    top = places[:4]
+    with ThreadPoolExecutor(4) as ex:
+        revs = list(ex.map(lambda p: sources.reviews(p.get("data_id"), n=1), top))
+    return [{"platform": "Famous in town", "item": p.get("title"), "restaurant": p.get("type"), "total": None,
+             "estimate": True, "rating": p.get("rating"), "reviews_count": p.get("reviews"),
+             "km": sources.road_km(lat, lng, p["gps_coordinates"]["latitude"], p["gps_coordinates"]["longitude"]),
+             "address": p.get("address"), "phone": p.get("phone"), "image": p.get("thumbnail"),
+             "price_range": p.get("price"), "open_state": p.get("open_state"), "reviews": rv,
+             "link": f"https://www.google.com/maps/search/?api=1&query={quote_plus(p.get('title') or dish)}&query_place_id={p.get('place_id')}",
+             "note": f"{p.get('reviews') or 0} Google reviews"}
+            for p, rv in zip(top, revs)]
 
 
 # ---------------- grocery ----------------
@@ -237,6 +258,8 @@ def _err(e):
 
 def stream(uid, kind, q, area, city, lat, lng):
     """Yield {"type":"lane", platform, rows, error?} per platform as each finishes, then coupons, then done."""
+    store.log(uid, "search", kind, q)
+    veg = store.profile(uid)["diet"] == "veg"
     with ThreadPoolExecutor(8) as ex:
         if kind == "grocery":
             jobs = {ex.submit(instamart, uid, q, lat, lng): "Instamart", ex.submit(blinkit, q, lat, lng): "Blinkit",
@@ -244,9 +267,9 @@ def stream(uid, kind, q, area, city, lat, lng):
                     ex.submit(serp_price, "Zepto", q): "Zepto", ex.submit(serp_price, "BigBasket", q): "BigBasket"}
             cps = {}
         else:
-            jobs = {ex.submit(zomato_food, q, area, city): "Zomato"}
+            jobs = {ex.submit(zomato_food, q, area, city, veg): "Zomato", ex.submit(famous, q, city, lat, lng): "Famous in town"}
             if store.get_token(uid, "food")[0]:
-                jobs[ex.submit(swiggy_food, uid, q)] = "Swiggy"
+                jobs[ex.submit(swiggy_food, uid, q, veg)] = "Swiggy"
             else:
                 yield {"type": "lane", "platform": "Swiggy", "rows": [],
                        "error": {"error": "Connect Swiggy to see its real bill", "reconnect": True}}
@@ -254,14 +277,15 @@ def stream(uid, kind, q, area, city, lat, lng):
         found = []
         for f in as_completed(jobs):
             try:
-                rows = f.result()
-                found += rows
+                rows = learn.mark_usual(uid, f.result())
+                if jobs[f] != "Famous in town":  # famous places carry no price to pick up from
+                    found += rows
                 yield {"type": "lane", "platform": jobs[f], "rows": rows}
             except Exception as e:  # one platform failing must not sink the rest
                 yield {"type": "lane", "platform": jobs[f], "rows": [], "error": _err(e)}
         if kind != "grocery":
             try:
-                rows = local_rows(found, lat, lng)
+                rows = learn.mark_usual(uid, local_rows(found, lat, lng))
                 yield {"type": "lane", "platform": "Direct pickup", "rows": rows,
                        **({} if rows else {"error": {"error": "None of these restaurants has a counter within 8 km on Google Maps (many are delivery-only kitchens)"}})}
             except Exception as e:

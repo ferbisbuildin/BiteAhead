@@ -3,18 +3,18 @@
 import { useRef } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
-import { Moon, Sun, Plus, Check } from "lucide-react";
+import { Moon, Sun, Plus, Check, Wallet } from "lucide-react";
 import { useTheme } from "next-themes";
 
 import { cn } from "@/lib/utils";
-import { api } from "@/lib/api";
+import { api, formatINR, type Budget } from "@/lib/api";
 import { DUR, EASE, prefersReducedMotion } from "@/lib/motion";
 import { CONNECTIONS } from "@/lib/platforms";
 import { LogoMark } from "./Logo";
 
 gsap.registerPlugin(useGSAP);
 
-export function AppHeader({ name, connected }: { name: string | null; connected: Record<string, boolean> }) {
+export function AppHeader({ name, connected, budget }: { name: string | null; connected: Record<string, boolean>; budget?: Budget }) {
   const rootRef = useRef<HTMLElement>(null);
   const { resolvedTheme, setTheme } = useTheme();
 
@@ -42,6 +42,18 @@ export function AppHeader({ name, connected }: { name: string | null; connected:
       </div>
 
       <div className="flex shrink-0 items-center gap-2 overflow-x-auto">
+        {budget?.budget ? (
+          <span
+            title={`${formatINR(budget.spent)} of ${formatINR(budget.budget)} spent through BiteAhead this month, ${budget.days_left} days to go`}
+            className={cn(
+              "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold leading-[1.4] tabular-nums",
+              (budget.left ?? 0) < 0 ? "border-danger/30 bg-danger/10 text-danger" : "border-border bg-surface-elevated text-foreground"
+            )}
+          >
+            <Wallet className="size-3.5 text-brand-500" aria-hidden />
+            {(budget.left ?? 0) < 0 ? `${formatINR(-budget.left!)} over budget` : `${formatINR(budget.left!)} left`}
+          </span>
+        ) : null}
         {CONNECTIONS.map(({ vertical, label }) => {
           const on = connected[vertical];
           return (

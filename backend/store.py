@@ -1,6 +1,7 @@
-"""Users + per-user platform tokens in SQLite. Tokens are Fernet-encrypted at rest."""
+"""Users, profiles, activity events and per-user platform tokens in SQLite. Tokens are Fernet-encrypted at rest."""
 import os
 import sqlite3
+import time
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -15,6 +16,10 @@ def _db():
     c.execute("create table if not exists tokens(user_id int, vertical text, access text, refresh text,"
               " primary key(user_id, vertical))")
     c.execute("create table if not exists kv(k text primary key, v text)")
+    c.execute("create table if not exists profiles(user_id integer primary key, diet text default 'any', budget integer)")
+    # what the user searched, opened and ordered: the input for learning and the budget meter
+    c.execute("create table if not exists events(id integer primary key, user_id int, ts real, kind text,"
+              " platform text, item text, restaurant text, amount real)")
     return c
 
 
@@ -59,3 +64,31 @@ def unsign(cookie):
         return int(_f.decrypt(cookie.encode()).decode())
     except (InvalidToken, ValueError, AttributeError):
         return None
+
+
+def profile(uid, diet=None, budget=None, save=False):
+    """Read the profile, or with save=True replace it. budget is ₹ per month, None = no budget."""
+    with _db() as c:
+        if save:
+            c.execute("insert or replace into profiles values(?,?,?)", (uid, diet or "any", budget))
+        row = c.execute("select diet, budget from profiles where user_id=?", (uid,)).fetchone()
+    return {"diet": row[0], "budget": row[1]} if row else {"diet": "any", "budget": None}
+
+
+def log(uid, kind, platform="", item="", restaurant="", amount=None):
+    with _db() as c:
+        c.execute("insert into events(user_id, ts, kind, platform, item, restaurant, amount) values(?,?,?,?,?,?,?)",
+                  (uid, time.time(), kind, platform or "", (item or "")[:120], (restaurant or "")[:120], amount))
+
+
+def events(uid, days=90):
+    with _db() as c:
+        return c.execute("select ts, kind, platform, item, restaurant, amount from events where user_id=? and ts>?"
+                         " order by ts desc", (uid, time.time() - days * 86400)).fetchall()
+
+
+def month_spend(uid):
+    start = time.mktime(time.localtime()[:2] + (1, 0, 0, 0, 0, 0, -1))  # 1st of this month, local time
+    with _db() as c:
+        return c.execute("select coalesce(sum(amount), 0) from events where user_id=? and kind='order' and ts>=?",
+                         (uid, start)).fetchone()[0]
