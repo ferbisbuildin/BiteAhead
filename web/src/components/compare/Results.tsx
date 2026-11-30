@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Bike, Copy, ExternalLink, Loader2, MapPin, Phone, ShoppingBag, Star, Ticket, TrendingDown, AlertTriangle, PlugZap } from "lucide-react";
+import { motion, AnimatePresence, animate, useMotionValue, useTransform } from "framer-motion";
+import { Check, Bike, Copy, ExternalLink, Loader2, MapPin, Phone, ShoppingBag, Star, Ticket, TrendingDown, AlertTriangle, PlugZap } from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
@@ -34,6 +34,41 @@ function RatingPill({ value }: { value: number | string }) {
 }
 
 /* ---------------- best pick ---------------- */
+
+/** The price rolls to its new value, so a cheaper option arriving mid-search is visible as a change. */
+function CountUp({ value }: { value: number }) {
+  const mv = useMotionValue(value);
+  const text = useTransform(mv, (v) => formatINR(v));
+  useEffect(() => {
+    const c = animate(mv, value, { duration: 0.8, ease: [0.16, 1, 0.3, 1] });
+    return () => c.stop();
+  }, [mv, value]);
+  return <motion.span>{text}</motion.span>;
+}
+
+/** While the search runs: one chip per app, ticking as each answers. */
+export function SearchProgress({ lanes }: { lanes: Lane[] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+      <span className="text-sm font-semibold text-muted-foreground">Checking</span>
+      {lanes.map((l, i) => (
+        <motion.span
+          key={l.platform}
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: i * 0.06, type: "spring", stiffness: 260, damping: 20 }}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold transition-colors",
+            l.done ? (l.error ? "border-border bg-muted text-muted-foreground" : "border-rating/30 bg-rating/10 text-rating") : "border-border bg-card text-foreground"
+          )}
+        >
+          {l.done ? <Check className="size-3" strokeWidth={3} aria-hidden /> : <Loader2 className="size-3 animate-spin" aria-hidden />}
+          {l.platform}
+        </motion.span>
+      ))}
+    </div>
+  );
+}
 
 export function BestPick({ best, worst, query, running, onOrder, budgetLeft }: {
   best: Row | null; worst: Row | null; query: string; running: boolean; onOrder: (r: Row) => void; budgetLeft?: number | null;
@@ -75,16 +110,25 @@ export function BestPick({ best, worst, query, running, onOrder, budgetLeft }: {
           </p>
         </div>
         <p className="font-heading text-5xl font-extrabold leading-none tracking-[-0.03em] tabular-nums">
-          {formatINR(best.total!)}
+          <CountUp value={best.total!} />
           <span className="ml-2 align-middle text-sm font-semibold tracking-normal text-muted-foreground">
             {best.estimate ? "estimated" : "real bill"}
           </span>
         </p>
-        {saved > 0 && (
-          <p className="w-fit rounded-xl bg-rating/10 px-3 py-2 text-sm font-bold text-rating">
-            You save {formatINR(saved)} compared with {worst!.platform}
-          </p>
-        )}
+        <AnimatePresence>
+          {saved > 0 && (
+            <motion.p
+              key={Math.round(saved)}
+              initial={{ opacity: 0, scale: 0.8, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={{ type: "spring", stiffness: 320, damping: 18 }}
+              className="flex w-fit items-center gap-1 rounded-xl bg-rating/10 py-1 pl-1 pr-3 text-sm font-bold text-rating"
+            >
+              {!running && <LottiePlayer path="/animations/coin-drop.json" loop={false} className="size-8" />}
+              You save {formatINR(saved)} compared with {worst!.platform}
+            </motion.p>
+          )}
+        </AnimatePresence>
         {best.note && <p className="text-sm text-muted-foreground">{best.note}</p>}
         {budgetLeft != null && best.total! > budgetLeft && (
           <p className="flex w-fit items-center gap-1.5 rounded-xl bg-warning/12 px-3 py-2 text-sm font-bold text-warning">
@@ -101,7 +145,7 @@ export function BestPick({ best, worst, query, running, onOrder, budgetLeft }: {
 
 /* ---------------- lanes ---------------- */
 
-export function PlatformLane({ lane, bestRow, onOrder }: { lane: Lane; bestRow: Row | null; onOrder: (r: Row) => void }) {
+export function PlatformLane({ lane, bestRow, onOrder, index = 0 }: { lane: Lane; bestRow: Row | null; onOrder: (r: Row) => void; index?: number }) {
   const { platform, rows, error, done } = lane;
   const [all, setAll] = useState(false);
   const shown = all ? rows : rows.slice(0, 3);
@@ -109,6 +153,9 @@ export function PlatformLane({ lane, bestRow, onOrder }: { lane: Lane; bestRow: 
   return (
     <motion.section
       layout
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ layout: { type: "spring", stiffness: 200, damping: 26 }, delay: index * 0.05, duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
       aria-label={platform}
       className={cn(
         "flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-soft",
@@ -174,7 +221,12 @@ function friendly(e: LaneError) {
 function OptionRow({ row, best, onOrder }: { row: Row; best: boolean; onOrder: (r: Row) => void }) {
   const out = row.in_stock === false;
   return (
-    <li className={cn("flex flex-col gap-2.5 px-4 py-3", best && "bg-rating/5", out && "opacity-70")}>
+    <motion.li
+      initial={{ opacity: 0, x: -8 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+      className={cn("flex flex-col gap-2.5 px-4 py-3", best && "bg-rating/5", out && "opacity-70")}
+    >
       <div className="flex items-center gap-3">
         <div className="relative size-14 shrink-0 overflow-hidden rounded-xl border border-border/60 bg-white">
           <ProductImage src={row.image} alt="" rounded="" sizes="56px" className="object-contain p-1" />
@@ -202,7 +254,7 @@ function OptionRow({ row, best, onOrder }: { row: Row; best: boolean; onOrder: (
       </div>
       {row.platform === "Direct pickup" || row.platform === "Famous in town" ? <PickupDetails row={row} /> : row.note && <p className="line-clamp-2 text-xs text-muted-foreground">{row.note}</p>}
       <RowAction row={row} onOrder={onOrder} />
-    </li>
+    </motion.li>
   );
 }
 

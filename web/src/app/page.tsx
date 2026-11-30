@@ -10,7 +10,7 @@ import { PLATFORMS } from "@/lib/platforms";
 import { AppHeader } from "@/components/app/AppHeader";
 import { Welcome } from "@/components/app/Welcome";
 import { SearchHero, type Query } from "@/components/compare/SearchHero";
-import { BestPick, CouponStrip, OrderSheet, PlatformLane, type Lane } from "@/components/compare/Results";
+import { BestPick, CouponStrip, OrderSheet, PlatformLane, SearchProgress, type Lane } from "@/components/compare/Results";
 import { ForYou } from "@/components/compare/ForYou";
 
 type Me = { name: string | null; connected: Record<string, boolean>; budget?: Budget };
@@ -127,10 +127,11 @@ export default function Home() {
         {!query && <ForYou onSearch={(kind: Kind, q: string) => search({ kind, q, ...lastPlace() })} />}
         {query && (
           <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-5 py-8 lg:px-8">
+            {running && <SearchProgress lanes={lanes} />}
             <BestPick best={best} worst={worst} query={query.q} running={running} onOrder={setOrdering} budgetLeft={me.budget?.left} />
             <CouponStrip coupons={coupons} />
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {ordered.map((l) => <PlatformLane key={l.platform} lane={l} bestRow={best} onOrder={setOrdering} />)}
+              {ordered.map((l, i) => <PlatformLane key={l.platform} index={i} lane={l} bestRow={best} onOrder={setOrdering} />)}
             </div>
           </main>
         )}
