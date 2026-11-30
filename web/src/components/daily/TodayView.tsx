@@ -250,6 +250,7 @@ function MealCard({
   card,
   slotOrder,
   dryRun,
+  ordering,
   addressLabel,
   userId,
   onOrder,
@@ -260,6 +261,8 @@ function MealCard({
   /** the meal's cart (dry run) or order, whichever card it was */
   slotOrder: DailySlot["ordered"];
   dryRun: boolean;
+  /** false: the app can't fill a Swiggy cart (menus via Scrapingdog), so the card links to Swiggy */
+  ordering: boolean;
   addressLabel: string;
   userId: number;
   onOrder: (c: MenuCard, addressId?: string) => Promise<void>;
@@ -303,7 +306,7 @@ function MealCard({
   const picked = slotOrder?.card_id === card.id;
   const placed = slotOrder?.status === "placed" || slotOrder?.status === "unknown";
   // a cart (dry run) can be swapped for another card or ordered for real; a placed order can't
-  const canOrder = !placed && !(picked && dryRun);
+  const canOrder = ordering && !placed && !(picked && dryRun);
   return (
     <article
       data-reveal
@@ -667,6 +670,22 @@ function MealCard({
                     You ordered another pick for this meal
                   </p>
                 )}
+                {!ordering && main.order_url && (
+                  <a
+                    href={main.order_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={cn(
+                      focusRing,
+                      "flex w-full items-center justify-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-brand-600 active:scale-[0.98]"
+                    )}
+                  >
+                    <ShoppingBag className="size-4" aria-hidden />
+                    {grocery ? "Get it on Instamart" : "Order on Swiggy"}
+                    <ExternalLink className="size-3.5 opacity-80" aria-hidden />
+                    <span className="sr-only">(opens Swiggy)</span>
+                  </a>
+                )}
                 {canOrder && (
                   <button
                     type="button"
@@ -872,6 +891,13 @@ export function TodayView({
   const [loadFailed, setLoadFailed] = useState(false);
   // Swiggy's rate limit ("Swiggy is busy…"): not an error to toast, the page retries by itself
   const [swiggyBusy, setSwiggyBusy] = useState<string | null>(null);
+  const [ordering, setOrdering] = useState(false);
+  useEffect(() => {
+    api
+      .getMode()
+      .then((m) => setOrdering(Boolean(m.ordering)))
+      .catch(() => {});
+  }, []);
   const [busyLabel, setBusyLabel] = useState("Thinking…");
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -1473,7 +1499,7 @@ export function TodayView({
             </div>
             <div className="flex items-center gap-2">
               {/* Going live spends real money: it takes a second, explicit tap */}
-              {armLive ? (
+              {!ordering ? null : armLive ? (
                 <span className="flex items-center gap-1 rounded-full bg-card p-1 text-xs font-bold text-foreground shadow-soft">
                   <span className="px-2 text-danger">
                     Place real orders (cash on delivery)?
@@ -1782,6 +1808,7 @@ export function TodayView({
                     card={c}
                     slotOrder={s.ordered}
                     dryRun={!live}
+                    ordering={ordering}
                     addressLabel={addressLabel}
                     userId={userId}
                     onOrder={order}

@@ -64,7 +64,9 @@ def cooldown_left(url=None):
 
 
 def _cool(url, retry_after=None):
-    _, last = _COOL.get(url, (0, 0))
+    until, last = _COOL.get(url, (0, 0))
+    if until > time.time():
+        return   # parallel searches failing together are one incident, not several: don't keep doubling
     wait = min(600, max(retry_after or 0, last * 2 if last else 60))   # 1, 2, 4, 8 ... 10 min
     _COOL[url] = (time.time() + wait, wait)
     print(f"[swiggy] rate limited: pausing calls to {url} for {wait:.0f}s")

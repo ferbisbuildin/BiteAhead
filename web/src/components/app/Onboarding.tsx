@@ -217,7 +217,7 @@ export function Onboarding({
             />
           </div>
 
-          {live && (
+          {pickAddress && (
             // min-w-0 is load-bearing: a <fieldset> defaults to
             // min-inline-size:min-content, so one long address line would
             // widen it past the card and spill the rows out of the box.
@@ -323,7 +323,7 @@ export function Onboarding({
               <Loader2 className="size-4 animate-spin" strokeWidth={2.4} />
             ) : (
               <>
-                {live && !selected
+                {pickAddress && !selected
                   ? "Continue without an address"
                   : "Continue"}{" "}
                 <ArrowRight className="size-4" strokeWidth={2.4} />

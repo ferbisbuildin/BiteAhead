@@ -55,8 +55,34 @@ STATE = {
 }
 
 
+def _web():
+    """Swiggy menus through Scrapingdog (default) instead of the Swiggy MCP connection."""
+    return os.environ.get("SWIGGY_SOURCE", "scrapingdog").lower() == "scrapingdog"
+
+
+def _web_location():
+    """(lat, lng) the Swiggy search runs at: SWIGGY_LAT/SWIGGY_LNG, else the newest profile's city centre."""
+    if os.environ.get("SWIGGY_LAT") and os.environ.get("SWIGGY_LNG"):
+        return float(os.environ["SWIGGY_LAT"]), float(os.environ["SWIGGY_LNG"])
+    conn = get_conn()
+    try:
+        r = conn.execute("SELECT city FROM user_profile WHERE city IS NOT NULL AND city != '' "
+                         "ORDER BY rowid DESC LIMIT 1").fetchone()
+    except Exception:  # noqa: BLE001 — fresh DB
+        r = None
+    finally:
+        conn.close()
+    if not r:
+        return None, None
+    import card_compare
+    return card_compare.geocode(r[0]) or (None, None)
+
+
 def _build_client():
     """Try to build a live Swiggy client. Returns client or None (never raises)."""
+    if _web():
+        from swiggy_web import SwiggyWebClient
+        return SwiggyWebClient(*_web_location())
     from swiggy_mcp import SwiggyMCPClient, SwiggyMCPError
     try:
         return SwiggyMCPClient()
@@ -86,7 +112,8 @@ def _init_runtime():
     POST /address right after onboarding / session restore.
     """
     _CATALOG_CACHE.clear()
-    STATE["address_id"] = ADDRESS_ID
+    # Scrapingdog menus are located by the profile's city, not a Swiggy address
+    STATE["address_id"] = ADDRESS_ID or ("web" if _web() else None)
     STATE["token_expired"] = False
     if STATE["mode"] == "mcp":
         client = _build_client()
@@ -219,6 +246,9 @@ def get_catalog(veg_only=False, high_protein=False):
            + f"@{STATE['address_id']}")
     # live menus go stale (sold out, closed); refetch after the TTL so the daily
     # on-open stale check sees it. A failed refetch keeps the old pool.
+    client = STATE["client"]
+    if _web() and client is not None and client.lat is None:
+        client.lat, client.lng = _web_location()
     if key not in _CATALOG_CACHE and _live():
         _load_catalog_file()   # after a restart: menus fetched in the last TTL are still good
     expired = _live() and _time.time() - _CATALOG_AT.get(key, 0) > CATALOG_TTL_S
@@ -444,6 +474,8 @@ def get_mode():
         "live": _live(),
         "needs_auth": STATE["needs_auth"],  # mcp desired but no valid token yet
         "token_expired": STATE["token_expired"],  # saved JWT past exp — re-login
+        # menus via Scrapingdog can't fill a Swiggy cart: cards link to the restaurant on Swiggy instead
+        "ordering": _live() and not _web(),
     }
 
 
@@ -1153,8 +1185,31 @@ def _daily_deps():
     if not _live() and os.environ.get("SWIGGY_MODE") != "mock":
         raise HTTPException(409, "Connect Swiggy to build your plan")
     _ensure_address()
-    im = _im_client()
-    if im is None:
+    im = None if _web() else _im_client()
+    if _web():
+        def im_fn(q):
+            client = STATE["client"]
+            if client is None or client.lat is None:
+                return []
+            k = ("web", q)
+            hit = _IM_CACHE.get(k)
+            if hit and _time.time() - hit[0] < CATALOG_TTL_S:
+                return hit[1]
+            import sources
+            try:
+                got = sources.instamart_search(q, client.lat, client.lng)
+            except Exception as e:  # noqa: BLE001 — Scrapingdog's Instamart API is flaky: no add-on this time
+                print(f"[instamart] '{q}' unavailable: {e}")
+                return []
+            rows = [{"id": str(p.get("spin_id") or p.get("name")), "name": p.get("name"),
+                     "quantity": p.get("quantity"), "price": float(p.get("offer_price") or p.get("mrp") or 0),
+                     "mrp": p.get("mrp"), "image_url": p.get("image") or "",
+                     "rating": float(p["rating"]) if p.get("rating") else None,
+                     "in_stock": p.get("in_stock", True)}
+                    for p in got if (p.get("offer_price") or p.get("mrp")) and p.get("in_stock", True)][:10]
+            _IM_CACHE[k] = (_time.time(), rows)
+            return rows
+    elif im is None:
         im_fn = lambda q: _MOCK_IM.get((q or "").split(" ")[0], [])  # noqa: E731
     else:
         from instamart import search as _ims
@@ -1177,7 +1232,7 @@ def _daily_deps():
     def menu_fn(restaurant_id):
         """One restaurant's full menu (get_restaurant_menu), flattened; cached like the catalogue."""
         f = STATE["fetcher"]
-        if not _live() or f is None:
+        if not _live() or f is None or _web():
             return None
         k = (STATE["address_id"], str(restaurant_id))
         hit = _MENU_CACHE.get(k)
@@ -1282,6 +1337,8 @@ def _daily(fn):
         import swiggy_mcp
         left = swiggy_mcp.cooldown_left()
         if left > 0 or "429" in str(e):
+            import traceback
+            print("[daily] Swiggy busy during:", "".join(traceback.format_exc().splitlines(True)[-6:-1]))
             # Swiggy's rate limit, not a bug: say when it'll work; the page retries on its own
             raise HTTPException(503, f"Swiggy is busy right now. Trying again in {max(1, round(left / 60))} min.",
                                 headers={"Retry-After": str(int(left) or 60)})
@@ -1624,7 +1681,16 @@ if os.environ.get("DAILY_SCHEDULER", "1") == "1":
 def _warm_catalog():
     # a cold live catalog is ~80s of search_menu calls; pay it at boot, not on first open
     _ensure_address()
-    for veg in (True, False):
+    # only the menus someone here needs: each pool is ~26 Swiggy searches, and Swiggy rate-limits fast
+    conn = get_conn()
+    try:
+        diets = {r[0] for r in conn.execute("SELECT diet_type FROM user_profile")}
+    except Exception:  # noqa: BLE001
+        diets = set()
+    finally:
+        conn.close()
+    pools = [True] + ([False] if diets - {"veg", "jain", "vegan"} else [])
+    for veg in pools:
         try:
             get_catalog(veg)
         except Exception as e:  # noqa: BLE001 — a cold first request still works, just slower

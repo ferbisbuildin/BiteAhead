@@ -39,6 +39,7 @@ export interface CardItem {
   side?: boolean;      // a curry's roti/rice from the same restaurant
   quantity?: number;
   note?: string;       // allergy note sent to the restaurant with the order
+  order_url?: string;  // this restaurant (or Instamart search) on Swiggy
 }
 
 export type Nutrients = Record<string, number> & { confidence?: number };

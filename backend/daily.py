@@ -436,7 +436,9 @@ def _dish_item(d):
             "restaurant_id": d.restaurant_id, "restaurant_name": d.restaurant_name,
             "price": float(d.price), "image_url": d.image_url, "veg": bool(d.veg),
             "cuisine": d.cuisine, "kind": d.dish_kind, "rating": d.rating,
-            "raw_variant": (d.variants or {}).get("_raw")}
+            "raw_variant": (d.variants or {}).get("_raw"),
+            # the restaurant on Swiggy: where the order happens when the app can't fill a cart
+            "order_url": __import__("swiggy_web").restaurant_url(d.restaurant_id, d.restaurant_name)}
 
 
 def _im_item(r):
@@ -446,7 +448,8 @@ def _im_item(r):
             "price": float(r.get("price") or 0), "image_url": r.get("image_url") or "",
             "veg": not any(w in name.lower() for w in _NON_VEG_WORDS),
             "cuisine": "grocery", "kind": "snack", "rating": r.get("rating") or 4.0,
-            "raw_variant": None}
+            "raw_variant": None,
+            "order_url": "https://www.swiggy.com/instamart/search?" + urllib.parse.urlencode({"query": name})}
 
 
 ACC_QTY = {"bread": 2, "staple": 1}   # a curry comes with 2 roti or 1 rice (course.py)

@@ -72,6 +72,8 @@ export const api = {
       needs_auth: boolean;
       /** Saved Swiggy JWT is past expiry — UI should prompt + auto-open re-login. */
       token_expired: boolean;
+      /** false: menus come through Scrapingdog, so cards link to Swiggy instead of filling a cart */
+      ordering?: boolean;
     }>("/mode"),
 
   // ---- Swiggy in-app OAuth login ----
