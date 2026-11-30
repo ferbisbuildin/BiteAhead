@@ -1,0 +1,597 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* =========================================================================
+   BITEAHEAD — SWIGGY FOUNDATION
+   Tailwind v4 CSS-first config. Light is the default; .dark is explicit.
+   The semantic palette stays intentionally flat and high contrast so the
+   Orange Thread remains the primary visual signal.
+   ========================================================================= */
+
+@theme inline {
+  /* Fonts (variables provided by next/font in layout.tsx) */
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-bricolage), var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* Swiggy brand and offer accents */
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-brand-200: var(--brand-200);
+  --color-brand-300: var(--brand-300);
+  --color-brand-400: var(--brand-400);
+  --color-brand-500: var(--brand-500);
+  --color-brand-600: var(--brand-600);
+  --color-brand-700: var(--brand-700);
+  --color-brand-800: var(--brand-800);
+  --color-brand-900: var(--brand-900);
+  --color-brand-500-a20: var(--brand-500-a20);
+  --color-brand-500-a30: var(--brand-500-a30);
+  --color-offer-yellow: var(--offer-yellow);
+
+  /* Signature Swiggy rating-pill green. */
+  --color-rating: var(--rating);
+
+  /* Semantic surface and text tokens */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent-brand: var(--accent-brand);
+
+  /* Semantic status */
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+
+  /* Meal and diet accents */
+  --color-meal-breakfast: var(--meal-breakfast);
+  --color-meal-lunch: var(--meal-lunch);
+  --color-meal-dinner: var(--meal-dinner);
+  --color-meal-snack: var(--meal-snack);
+  --color-diet-veg: var(--diet-veg);
+  --color-diet-nonveg: var(--diet-nonveg);
+
+  /* shadcn contract */
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+
+  /* Type scale */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.4rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.4rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.7rem;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.1rem;
+  --text-2xl--letter-spacing: -0.02em;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 2.6rem;
+  --text-3xl--letter-spacing: -0.02em;
+  --text-4xl: 3rem;
+  --text-4xl--line-height: 3.2rem;
+  --text-4xl--letter-spacing: -0.02em;
+  --text-5xl: 4rem;
+  --text-5xl--line-height: 4.2rem;
+  --text-5xl--letter-spacing: -0.02em;
+
+  /* Canonical radius scale: 8px UI, 0px marketing, full pills explicit. */
+  --radius: 8px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+  --radius-3xl: 0px;
+  --radius-4xl: 0px;
+
+  /* Restrained elevation and motion tokens */
+  --shadow-soft: var(--shadow-soft);
+  --shadow-layered: var(--shadow-layered);
+  --shadow-glow: var(--shadow-glow);
+  --shadow-pop-art: var(--shadow-pop-art);
+  --shadow-glass: var(--shadow-soft);
+  --ease-out: var(--ease-out);
+  --transition-fast: var(--motion-fast);
+  --transition-standard: var(--motion-standard);
+}
+
+/* -------------------------------------------------------------------------
+   LIGHT THEME — default and explicit .light class
+   ------------------------------------------------------------------------- */
+:root,
+:root.light,
+.light {
+  color-scheme: light;
+
+  --radius: 8px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+  --radius-3xl: 0px;
+  --radius-4xl: 0px;
+
+  /* Brand scale; --brand-500 is the exact Swiggy orange. */
+  --brand-50: #fff4e9;
+  --brand-100: #ffe4c7;
+  --brand-200: #ffc58c;
+  --brand-300: #ff9f50;
+  --brand-400: #ff8f3f;
+  --brand-500: #FF5200;
+  --brand-600: #d9670b;
+  --brand-700: #b84f06;
+  --brand-800: #923d05;
+  --brand-900: #733005;
+  --brand-500-a20: rgb(252 128 25 / 0.20);
+  --brand-500-a30: rgb(252 128 25 / 0.30);
+  --offer-yellow: #f3c334;
+  --rating: #24963f;
+
+  /* Exact Swiggy app palette: light-gray canvas behind flat white cards. */
+  --background: #f0f0f5;
+  --foreground: #282c3f;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --muted-foreground: #686b78;
+  --accent-brand: #FF5200;
+
+  --success: #16803c;
+  --success-foreground: #ffffff;
+  --warning: #f3c334;
+  --danger: #c9352b;
+  --danger-foreground: #ffffff;
+
+  /* Taxonomy markers stay secondary to the Orange Thread. */
+  --meal-breakfast: #c48100;
+  --meal-lunch: #FF5200;
+  --meal-dinner: #7965a9;
+  --meal-snack: #008f82;
+  --diet-veg: #357a4b;
+  --diet-nonveg: #a5483f;
+
+  /* shadcn contract */
+  --card: #ffffff;
+  --card-foreground: #282c3f;
+  --popover: #ffffff;
+  --popover-foreground: #282c3f;
+  --primary: #FF5200;
+  --primary-foreground: #ffffff;
+  --secondary: #e9e9eb;
+  --secondary-foreground: #282c3f;
+  --muted: #e9e9eb;
+  --accent: #f3c334;
+  --accent-foreground: #282c3f;
+  --destructive: #c9352b;
+  --border: #e9e9eb;
+  --input: #e9e9eb;
+  --ring: #FF5200;
+  --chart-1: #FF5200;
+  --chart-2: #f3c334;
+  --chart-3: #7965a9;
+  --chart-4: #008f82;
+  --chart-5: #16803c;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #282c3f;
+  --sidebar-primary: #FF5200;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f3c334;
+  --sidebar-accent-foreground: #282c3f;
+  --sidebar-border: #e9e9eb;
+  --sidebar-ring: #FF5200;
+
+  /* Branded gradients are accents, not default card surfaces.
+     The brand CTA gradient is gone — Swiggy CTAs are FLAT solid orange. */
+  --gradient-brand: linear-gradient(135deg, #FF5200 0%, #fb8b2e 100%);
+  --gradient-surface: linear-gradient(180deg, #ffffff 0%, #fdfdfe 100%);
+  --gradient-glow: radial-gradient(
+    60% 60% at 50% 0%,
+    rgb(252 128 25 / 0.14) 0%,
+    transparent 70%
+  );
+  --gradient-mesh:
+    radial-gradient(
+      45% 55% at 12% 8%,
+      rgb(252 128 25 / 0.14) 0%,
+      transparent 60%
+    ),
+    radial-gradient(
+      40% 50% at 88% 12%,
+      rgb(243 195 52 / 0.12) 0%,
+      transparent 60%
+    ),
+    linear-gradient(180deg, #ffffff 0%, #f7f7f8 100%);
+
+  --shadow-soft: 0 1px 2px rgb(40 44 63 / 0.08),
+    0 4px 12px rgb(40 44 63 / 0.08);
+  --shadow-layered: 0 1px 2px rgb(40 44 63 / 0.08),
+    0 8px 20px rgb(40 44 63 / 0.10);
+  --shadow-glow: 0 0 0 1px rgb(252 128 25 / 0.20),
+    0 8px 24px rgb(252 128 25 / 0.18);
+  --shadow-pop-art: 4px 4px 0 #282c3f;
+
+  --motion-fast: 150ms;
+  --motion-standard: 200ms;
+  --motion-progress: 900ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* -------------------------------------------------------------------------
+   DARK THEME — explicit .dark class
+   ------------------------------------------------------------------------- */
+.dark {
+  color-scheme: dark;
+
+  --radius: 8px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+  --radius-3xl: 0px;
+  --radius-4xl: 0px;
+
+  /* Brand tints become alpha washes on dark so tinted surfaces (chat bubbles,
+     offer banners, option rows, chips) stay dark with readable light text.
+     The light cream values would paint near-white under #e9e9eb foreground. */
+  --brand-50: rgb(252 128 25 / 0.10);
+  --brand-100: rgb(252 128 25 / 0.16);
+  --brand-200: rgb(252 128 25 / 0.28);
+  --brand-300: #ff9f50;
+  --brand-400: #ff8f3f;
+  --brand-500: #FF5200;
+  --brand-600: #ff9440;
+  --brand-700: #ffa763;
+  --brand-800: #ffbd8a;
+  --brand-900: #ffd2b0;
+  --brand-500-a20: rgb(252 128 25 / 0.20);
+  --brand-500-a30: rgb(252 128 25 / 0.30);
+  --offer-yellow: #f3c334;
+  --rating: #3fb35c;
+
+  /* Exact Swiggy dark semantic palette. */
+  --background: #121212;
+  --foreground: #e9e9eb;
+  --surface: #1a1a1a;
+  --surface-elevated: #1a1a1a;
+  --muted-foreground: #93959f;
+  --accent-brand: #FF5200;
+
+  --success: #7bd99a;
+  --success-foreground: #121212;
+  --warning: #f3c334;
+  --danger: #ff8b80;
+  --danger-foreground: #121212;
+
+  --meal-breakfast: #f3c334;
+  --meal-lunch: #FF5200;
+  --meal-dinner: #b6a1f7;
+  --meal-snack: #55c4ba;
+  --diet-veg: #78bf8b;
+  --diet-nonveg: #e58a80;
+
+  /* shadcn contract */
+  --card: #1a1a1a;
+  --card-foreground: #e9e9eb;
+  --popover: #1a1a1a;
+  --popover-foreground: #e9e9eb;
+  --primary: #FF5200;
+  --primary-foreground: #121212;
+  --secondary: #282c3f;
+  --secondary-foreground: #e9e9eb;
+  --muted: #282c3f;
+  --accent: #f3c334;
+  --accent-foreground: #121212;
+  --destructive: #ff8b80;
+  --border: #282c3f;
+  --input: #282c3f;
+  --ring: #FF5200;
+  --chart-1: #FF5200;
+  --chart-2: #f3c334;
+  --chart-3: #b6a1f7;
+  --chart-4: #55c4ba;
+  --chart-5: #7bd99a;
+  --sidebar: #1a1a1a;
+  --sidebar-foreground: #e9e9eb;
+  --sidebar-primary: #FF5200;
+  --sidebar-primary-foreground: #121212;
+  --sidebar-accent: #f3c334;
+  --sidebar-accent-foreground: #121212;
+  --sidebar-border: #282c3f;
+  --sidebar-ring: #FF5200;
+
+  --gradient-brand: linear-gradient(135deg, #FF5200 0%, #f3c334 100%);
+  --gradient-surface: linear-gradient(180deg, #1a1a1a 0%, #121212 100%);
+  --gradient-glow: radial-gradient(
+    60% 60% at 50% 0%,
+    rgb(252 128 25 / 0.24) 0%,
+    transparent 70%
+  );
+  --gradient-mesh:
+    radial-gradient(
+      45% 55% at 12% 8%,
+      rgb(252 128 25 / 0.18) 0%,
+      transparent 60%
+    ),
+    radial-gradient(
+      40% 50% at 88% 12%,
+      rgb(243 195 52 / 0.14) 0%,
+      transparent 60%
+    ),
+    linear-gradient(180deg, #1a1a1a 0%, #121212 100%);
+
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.32),
+    0 4px 12px rgb(0 0 0 / 0.24);
+  --shadow-layered: 0 1px 2px rgb(0 0 0 / 0.36),
+    0 8px 20px rgb(0 0 0 / 0.30);
+  --shadow-glow: 0 0 0 1px rgb(252 128 25 / 0.30),
+    0 8px 24px rgb(252 128 25 / 0.24);
+  --shadow-pop-art: 4px 4px 0 #282c3f;
+
+  --motion-fast: 150ms;
+  --motion-standard: 200ms;
+  --motion-progress: 900ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Follow OS preference only before next-themes has applied a class. Explicit
+   .light and .dark choices always win, even when the OS is dark. */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not(.dark) {
+    color-scheme: dark;
+
+    --radius: 8px;
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 8px;
+    --radius-xl: 8px;
+    --radius-2xl: 8px;
+    --radius-3xl: 0px;
+    --radius-4xl: 0px;
+    /* Same dark-mode brand treatment as the .dark block above. */
+    --brand-50: rgb(252 128 25 / 0.10);
+    --brand-100: rgb(252 128 25 / 0.16);
+    --brand-200: rgb(252 128 25 / 0.28);
+    --brand-300: #ff9f50;
+    --brand-400: #ff8f3f;
+    --brand-500: #FF5200;
+    --brand-600: #ff9440;
+    --brand-700: #ffa763;
+    --brand-800: #ffbd8a;
+    --brand-900: #ffd2b0;
+    --brand-500-a20: rgb(252 128 25 / 0.20);
+    --brand-500-a30: rgb(252 128 25 / 0.30);
+    --offer-yellow: #f3c334;
+    --rating: #3fb35c;
+    --background: #121212;
+    --foreground: #e9e9eb;
+    --surface: #1a1a1a;
+    --surface-elevated: #1a1a1a;
+    --muted-foreground: #93959f;
+    --accent-brand: #FF5200;
+    --success: #7bd99a;
+    --success-foreground: #121212;
+    --warning: #f3c334;
+    --danger: #ff8b80;
+    --danger-foreground: #121212;
+    --card: #1a1a1a;
+    --card-foreground: #e9e9eb;
+    --popover: #1a1a1a;
+    --popover-foreground: #e9e9eb;
+    --primary: #FF5200;
+    --primary-foreground: #121212;
+    --secondary: #282c3f;
+    --secondary-foreground: #e9e9eb;
+    --muted: #282c3f;
+    --accent: #f3c334;
+    --accent-foreground: #121212;
+    --destructive: #ff8b80;
+    --border: #282c3f;
+    --input: #282c3f;
+    --ring: #FF5200;
+    --chart-1: #FF5200;
+    --chart-2: #f3c334;
+    --chart-3: #b6a1f7;
+    --chart-4: #55c4ba;
+    --chart-5: #7bd99a;
+    --sidebar: #1a1a1a;
+    --sidebar-foreground: #e9e9eb;
+    --sidebar-primary: #FF5200;
+    --sidebar-primary-foreground: #121212;
+    --sidebar-accent: #f3c334;
+    --sidebar-accent-foreground: #121212;
+    --sidebar-border: #282c3f;
+    --sidebar-ring: #FF5200;
+
+    --meal-breakfast: #f3c334;
+    --meal-lunch: #FF5200;
+    --meal-dinner: #b6a1f7;
+    --meal-snack: #55c4ba;
+    --diet-veg: #78bf8b;
+    --diet-nonveg: #e58a80;
+
+    --gradient-brand: linear-gradient(135deg, #FF5200 0%, #f3c334 100%);
+    --gradient-surface: linear-gradient(180deg, #1a1a1a 0%, #121212 100%);
+    --gradient-glow: radial-gradient(
+      60% 60% at 50% 0%,
+      rgb(252 128 25 / 0.24) 0%,
+      transparent 70%
+    );
+    --gradient-mesh:
+      radial-gradient(
+        45% 55% at 12% 8%,
+        rgb(252 128 25 / 0.18) 0%,
+        transparent 60%
+      ),
+      radial-gradient(
+        40% 50% at 88% 12%,
+        rgb(243 195 52 / 0.14) 0%,
+        transparent 60%
+      ),
+      linear-gradient(180deg, #1a1a1a 0%, #121212 100%);
+
+    --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.32),
+      0 4px 12px rgb(0 0 0 / 0.24);
+    --shadow-layered: 0 1px 2px rgb(0 0 0 / 0.36),
+      0 8px 20px rgb(0 0 0 / 0.30);
+    --shadow-glow: 0 0 0 1px rgb(252 128 25 / 0.30),
+      0 8px 24px rgb(252 128 25 / 0.24);
+    --shadow-pop-art: 4px 4px 0 #282c3f;
+    --motion-fast: 150ms;
+    --motion-standard: 200ms;
+    --motion-progress: 900ms;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+/* -------------------------------------------------------------------------
+   Base layer
+   ------------------------------------------------------------------------- */
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply font-sans;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    /* Global horizontal-overflow guard: any element that outgrows the viewport
+       (header chips, wide rails, hydration-flash states) gets clipped here
+       instead of producing page-level horizontal scrolling. `clip` (not
+       `hidden`) avoids creating a new scroll container, so sticky positioning
+       keeps working. */
+    overflow-x: clip;
+    font-size: 14px;
+    line-height: 1.4;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  ::selection {
+    background: var(--brand-500-a30);
+  }
+}
+
+/* -------------------------------------------------------------------------
+   Utility helpers surfaced as classes (used by design.ts strings)
+   ------------------------------------------------------------------------- */
+@utility bg-gradient-brand {
+  background-image: var(--gradient-brand);
+}
+
+@utility bg-gradient-surface {
+  background-image: var(--gradient-surface);
+}
+
+@utility bg-gradient-glow {
+  background-image: var(--gradient-glow);
+}
+
+@utility bg-gradient-mesh {
+  background-image: var(--gradient-mesh);
+}
+
+@utility text-gradient-brand {
+  background-image: var(--gradient-brand);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@utility shadow-soft {
+  box-shadow: var(--shadow-soft);
+}
+
+@utility shadow-layered {
+  box-shadow: var(--shadow-layered);
+}
+
+@utility shadow-glow {
+  box-shadow: var(--shadow-glow);
+}
+
+@utility shadow-pop-art {
+  box-shadow: var(--shadow-pop-art);
+}
+
+/* Toast surface — applied by sonner.tsx via toastOptions.classNames. */
+@utility cn-toast {
+  box-shadow: var(--shadow-layered);
+  border-radius: var(--radius);
+}
+
+@utility glass-panel {
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-glass);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

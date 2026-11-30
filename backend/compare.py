@@ -1,18 +1,27 @@
-"""Cheapest way to get a dish or grocery item: one row per option, sorted by total."""
-import json
+"""Cheapest way to get a dish or grocery item.
+
+`stream()` yields one event per platform as soon as that platform answers, so the UI fills lane by lane.
+Every row: platform, item, total (what you pay, or None), estimate (True unless it's a real bill), plus
+optional restaurant/qty/image/link/order/note.
+"""
+import re
 import time
-from concurrent.futures import ThreadPoolExecutor
+from difflib import SequenceMatcher
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import quote_plus
 
 import sources
 import store
 from mcp import MCP, MCPError, find, first_list
 
-# Estimates, shown as "est." in the UI. Verify against the apps before the demo.
+# Estimates, shown as "estimated" in the UI. Verify against the apps before the demo.
 ZOMATO_FEES = {"delivery": 35, "platform": 12, "gst": 0.05}
 COURIERS = {"Rapido Parcel": (25, 8), "Porter 2-wheeler": (45, 10)}  # (base ₹, ₹/km)
 MAX_LOCAL_KM = 8
 _coupon_cache = {}
+
+FOOD = ["Swiggy", "Zomato", "Direct pickup"]
+GROCERY = ["Instamart", "Blinkit", "Zepto", "Flipkart", "Amazon", "BigBasket"]
 
 
 def courier(km):
@@ -29,6 +38,8 @@ def coupons(platform):
             hit = (time.time(), [])
     return hit[1]
 
+
+# ---------------- food ----------------
 
 def _swiggy_address(mcp):
     addrs = first_list(mcp.tool("get_addresses"))
@@ -50,6 +61,7 @@ def swiggy_food(uid, dish):
         rid = str(it.get("restaurantId") or it.get("restaurant_id") or find(it, "restaurantId"))
         row = {"platform": "Swiggy", "restaurant": it.get("restaurantName") or it.get("restaurant_name") or find(it, "restaurantName"),
                "item": it.get("name"), "item_price": price, "total": None, "estimate": True,
+               "image": it.get("imageUrl") or it.get("image"),
                "order": {"platform": "swiggy", "restaurantId": rid, "itemId": str(it.get("id") or it.get("menu_item_id")), "addressId": addr}}
         if n == 0:  # real bill for the cheapest pick only: building a cart replaces the user's Swiggy cart
             mcp.tool("update_food_cart", restaurantId=rid, addressId=addr,
@@ -58,133 +70,208 @@ def swiggy_food(uid, dish):
             to_pay = find(cart, "to_pay") or find(cart, "toPay") or find(cart, "grandTotal")
             if to_pay is not None:
                 row["total"], row["estimate"] = float(to_pay), False
-        if row["total"] is None:  # same restaurant fee model as the real cart, minus coupons
+        if row["total"] is None:  # same fee model as the real cart, minus coupons
             row["total"] = round(price * 1.05 + 40)
         rows.append(row)
     return rows
 
 
 def zomato_food(dish, area, city):
+    menus = sources.zomato_menus(dish, area, city)
+    with ThreadPoolExecutor(len(menus) or 1) as ex:  # one LLM match per menu, in parallel
+        matches = list(ex.map(lambda m: sources.same_dish(dish, [n for n, _, _ in m["items"]])[:1], menus))
     rows = []
-    for menu in sources.zomato_menus(dish, area, city):
-        names = [n for n, _ in menu["items"]]
-        for i in sources.same_dish(dish, names)[:1]:
-            name, price = menu["items"][i]
+    for menu, idx in zip(menus, matches):
+        for i in idx:
+            name, price, image = menu["items"][i]
             fees = ZOMATO_FEES["delivery"] + ZOMATO_FEES["platform"] + price * ZOMATO_FEES["gst"]
             rows.append({"platform": "Zomato", "restaurant": menu["restaurant"], "item": name,
                          "item_price": price, "total": round(price + fees), "estimate": True,
-                         "link": menu["url"]})
-    return rows
+                         "link": menu["url"], "image": image,
+                         "note": f"₹{price} + ~₹{ZOMATO_FEES['delivery']} delivery + ₹{ZOMATO_FEES['platform']} platform fee + 5% GST"})
+    return sorted(rows, key=lambda r: r["total"])
+
+
+def _norm(s):
+    return re.sub(r"[^a-z0-9]+", "", (s or "").lower().replace("&", "and"))
+
+
+def same_place(app_name, maps_title):
+    """'Kebabs & Curries Company, Bani Park' ~ 'Kebabs and Curries Company - World Trade Park' (spelling-tolerant)."""
+    a, b = _norm(app_name.split(",")[0]), _norm(maps_title)
+    return bool(a) and (a in b or SequenceMatcher(None, a, b[:len(a) + 3]).ratio() >= 0.85)
 
 
 def local_rows(app_rows, lat, lng):
-    """Same restaurant, but you pay counter price and send a parcel rider instead of the app's fees."""
-    out, seen = [], set()
-    for r in sorted(app_rows, key=lambda r: r["item_price"]):
-        if r["restaurant"] in seen or len(seen) == 3:
-            continue
-        seen.add(r["restaurant"])
-        place = next(iter(sources.maps(r["restaurant"], lat, lng)), None)
-        gps = (place or {}).get("gps_coordinates")
-        if not gps:
-            continue
-        km = sources.road_km(lat, lng, gps["latitude"], gps["longitude"])
+    """Same restaurant, but you pay the menu price and send a parcel rider instead of the app's fees."""
+    picks = list({r["restaurant"]: r for r in sorted(app_rows, key=lambda r: -r["item_price"])}.values())
+    picks = sorted(picks, key=lambda r: r["item_price"])[:3]  # cheapest dish per restaurant, 3 restaurants
+
+    def one(r):
+        # Maps' top hit can be a different restaurant nearby: keep same-name places, then the nearest branch
+        hits = [(sources.road_km(lat, lng, p["gps_coordinates"]["latitude"], p["gps_coordinates"]["longitude"]), p)
+                for p in sources.maps(r["restaurant"], lat, lng)
+                if p.get("gps_coordinates") and same_place(r["restaurant"], p.get("title"))]
+        if not hits:
+            return None
+        km, place = min(hits, key=lambda h: h[0])
         if km > MAX_LOCAL_KM:
-            continue
+            return None
         who, fee = courier(km)
-        out.append({"platform": f"Direct + {who}", "restaurant": r["restaurant"], "item": r["item"],
-                    "item_price": r["item_price"], "total": round(r["item_price"] + fee), "estimate": True,
-                    "km": km, "rating": place.get("rating"), "address": place.get("address"),
-                    "phone": place.get("phone"),
-                    "link": "https://www.rapido.bike/" if who.startswith("Rapido") else "https://porter.in/",
-                    "note": f"Menu price (app menus can be higher than counter) + {who} ≈ ₹{fee} for {km} km"})
-    return out
+        return {"platform": "Direct pickup", "via": who, "restaurant": place.get("title") or r["restaurant"],
+                "item": r["item"], "item_price": r["item_price"], "total": round(r["item_price"] + fee),
+                "estimate": True, "km": km, "rating": place.get("rating"), "reviews_count": place.get("reviews"),
+                "address": place.get("address"), "phone": place.get("phone"),
+                "reviews": sources.reviews(place.get("data_id")), "image": r.get("image") or place.get("thumbnail"),
+                "link": "https://www.rapido.bike/" if who.startswith("Rapido") else "https://porter.in/",
+                "note": f"₹{r['item_price']:.0f} at the counter + {who} ≈ ₹{fee} for {km} km"}
 
-
-def _safe(fn, *a):
-    try:
-        return fn(*a), None
-    except MCPError as e:
-        return [], {"error": str(e), "reconnect": e.auth}
-    except Exception as e:  # one platform failing must not sink the table
-        return [], {"error": f"{type(e).__name__}: {e}"}
-
-
-def food(uid, dish, area, city, lat, lng):
     with ThreadPoolExecutor(3) as ex:
-        sw = ex.submit(_safe, swiggy_food, uid, dish)
-        zo = ex.submit(_safe, zomato_food, dish, area, city)
-        cps = {p: ex.submit(coupons, p) for p in ("Swiggy", "Zomato")}
-        (sw_rows, sw_err), (zo_rows, zo_err) = sw.result(), zo.result()
-        local, local_err = _safe(local_rows, sw_rows + zo_rows, lat, lng)
-        rows = sorted(sw_rows + zo_rows + local, key=lambda r: r["total"])
-        return {"rows": rows, "errors": {k: v for k, v in
-                                         {"Swiggy": sw_err, "Zomato": zo_err, "Direct": local_err}.items() if v},
-                "coupons": {p: f.result() for p, f in cps.items()}}
+        return sorted((x for x in ex.map(one, picks) if x), key=lambda x: x["total"])
 
 
-def instamart(uid, item):
-    mcp = MCP("im", store.get_token(uid, "im")[0])
-    addr = _swiggy_address(mcp)
+# ---------------- grocery ----------------
+
+_UNIT = re.compile(r"(\d+(?:\.\d+)?)\s*(kg|g|gm|gms|ml|l|ltr|litre|pcs|pc|pack|x)\b", re.I)
+
+
+def _tokens(s):
+    s = _UNIT.sub(lambda m: m.group(1) + m.group(2).lower().rstrip("s").replace("gm", "g").replace("ltr", "l").replace("litre", "l"), s or "")
+    return {t for t in re.findall(r"[a-z0-9.]+", s.lower()) if len(t) > 1 or t.isdigit()}
+
+
+def _is_size(t):
+    return bool(re.fullmatch(r"\d+(?:\.\d+)?(kg|g|ml|l|pc|pack|x)?", t))
+
+
+def match_score(query, name):
+    """None unless every non-size query word is in the name ('amul butter' never matches peanut butter).
+    Otherwise (size matches: 1/0/-1 for yes/not stated/different, words in the name the query didn't ask for)."""
+    q, n = _tokens(query), _tokens(name)
+    words, sizes = {t for t in q if not _is_size(t)}, {t for t in q if _is_size(t)}
+    if not words <= n:
+        return None
+    named = {t for t in n if _is_size(t) and not t.isdigit()}
+    size = 0 if not sizes or not named else (1 if sizes & named else -1)
+    # the thing asked for ends the query ("amul butter") and ends a real match's name
+    # ("Amul Salted Butter"), not mid-name ("Amul Butter Cookies")
+    ordered = [t for t in re.findall(r"[a-z0-9.]+", _UNIT.sub("", name.lower())) if not _is_size(t)]
+    head = [t for t in re.findall(r"[a-z0-9.]+", _UNIT.sub("", query.lower())) if not _is_size(t)][-1:]
+    return size, len(n - q) + (0 if not head or ordered[-1:] == head else 2)
+
+
+def pick(query, products, n=2):
+    """Exact product first: right size, fewest extra words (salted butter over butter cookies), in stock, cheapest."""
+    scored = [(match_score(query, f"{p['item']} {p.get('qty') or ''}"), p) for p in products if p.get("total")]
+    scored = [(s, p) for s, p in scored if s and s[0] >= 0]  # wrong size = different product
+    scored.sort(key=lambda x: (-x[0][0], x[0][1], not x[1].get("in_stock", True), x[1]["total"]))
+    return [p for _, p in scored[:n]]
+
+
+def instamart(uid, item, lat, lng):
+    token = store.get_token(uid, "im")[0]
+    rows = [{"platform": "Instamart", "item": p.get("name"), "qty": p.get("quantity"),
+             "total": p.get("offer_price") or p.get("mrp"), "mrp": p.get("mrp"), "in_stock": p.get("in_stock"),
+             "estimate": True, "image": p.get("image"), "rating": p.get("rating"),
+             "link": f"https://www.swiggy.com/instamart/search?query={quote_plus(item)}",
+             # Scrapingdog's spin_id is Instamart's own item id, so a connected account can order it
+             "order": {"platform": "instamart", "spinId": p.get("spin_id")} if token and p.get("spin_id") else None}
+            for p in sources.instamart_search(item, lat, lng)]
+    return pick(item, rows)
+
+
+def blinkit(item, lat, lng):
+    return pick(item, [{"platform": "Blinkit", "item": p.get("name"), "qty": p.get("variant") or p.get("unit"),
+                        "total": p.get("price"), "mrp": p.get("mrp"), "in_stock": p.get("in_stock"),
+                        "estimate": True, "image": p.get("image"),
+                        "link": f"https://blinkit.com/prn/x/prid/{p.get('product_id')}"}
+                       for p in sources.blinkit_search(item, lat, lng)])
+
+
+def flipkart(item):
+    return pick(item, [{"platform": "Flipkart", "item": p.get("title"), "total": _rupees(p.get("price")),
+                        "mrp": _rupees(p.get("previous_price")), "estimate": True, "image": p.get("image"),
+                        "link": p.get("url")}
+                       for p in sources.flipkart_search(item)])
+
+
+def amazon(item):
+    return pick(item, [{"platform": "Amazon", "item": p.get("title"), "total": p.get("extracted_price"),
+                        "estimate": True, "image": p.get("image"), "rating": p.get("stars"),
+                        "link": p.get("optimized_url") or p.get("url"), "note": p.get("delivery")}
+                       for p in sources.amazon_search(item)])
+
+
+def _rupees(s):
+    m = re.search(r"[\d,]+(?:\.\d+)?", str(s or ""))
+    return float(m.group(0).replace(",", "")) if m else None
+
+
+SERP_ONLY = {"Zepto": ("zepto.com", "https://www.zepto.com/search?query={}"),
+             "BigBasket": ("bigbasket.com", "https://www.bigbasket.com/ps/?q={}")}
+
+
+def serp_price(platform, item):
+    """No Scrapingdog API for this app: read the price from its Google-indexed product pages.
+    shortcut: Google's cached listing price, not the pincode's live price."""
+    site, search = SERP_ONLY[platform]
     rows = []
-    for p in first_list(mcp.tool("search_products", addressId=addr, query=item))[:5]:
-        v = next((v for v in p.get("variations", []) if v.get("isInStockAndAvailable", True)), p)
-        price = find(v, "offerPrice") or find(v, "price")
-        if price is None:
-            continue
-        rows.append({"platform": "Instamart", "item": v.get("displayName") or p.get("displayName"),
-                     "qty": v.get("quantityDescription"), "item_price": float(price), "total": float(price),
-                     "estimate": True, "note": "item price; delivery/handling added at checkout",
-                     "order": {"platform": "instamart", "spinId": v.get("spinId"), "addressId": addr}})
-    return rows
+    for x in sources.google(f"site:{site} {item}")[:6]:
+        text = f"{x.get('title', '')} {x.get('snippet', '')}"
+        price = re.search(r"₹\s?([\d,]+(?:\.\d+)?)", text)
+        if price:
+            rows.append({"platform": platform, "item": re.split(r" - | \| ", x.get("title", ""))[0].replace("Buy ", "", 1),
+                         "total": float(price.group(1).replace(",", "")), "estimate": True,
+                         "link": x.get("link"), "note": "price from Google's listing of this page"})
+    return pick(item, rows) or [{"platform": platform, "item": item, "total": None, "estimate": True,
+                                 "link": search.format(quote_plus(item)), "note": "no listed price found, open to check"}]
 
 
-QUICK_COMMERCE = {  # platform -> (site: filter for Google, search page to open)
-    "Blinkit": ("blinkit.com", "https://blinkit.com/s/?q={}"),
-    "Zepto": ("zepto.com", "https://www.zepto.com/search?query={}"),
-    "Flipkart Minutes": ("flipkart.com", "https://www.flipkart.com/search?q={}&marketplace=HYPERLOCAL"),
-    "Amazon Now": ("amazon.in", "https://www.amazon.in/s?k={}"),
-    "BigBasket": ("bigbasket.com", "https://www.bigbasket.com/ps/?q={}"),
-}
+# ---------------- streaming ----------------
+
+def _err(e):
+    if isinstance(e, MCPError):
+        return {"error": str(e), "reconnect": e.auth}
+    return {"error": str(e) if isinstance(e, sources.ScrapingdogError) else f"{type(e).__name__}: {e}"}
 
 
-def serp_prices(item):
-    """Each platform's indexed product page price via Scrapingdog Google search (site:).
-    shortcut: Google's cached page price, not your pincode's live price; live price needs that app's login."""
-    with ThreadPoolExecutor(len(QUICK_COMMERCE)) as ex:
-        hits = {p: ex.submit(sources.google, f"site:{site} {item}") for p, (site, _) in QUICK_COMMERCE.items()}
-        hits = {p: [{"title": x.get("title"), "snippet": x.get("snippet"), "link": x.get("link")} for x in f.result()[:4]]
-                for p, f in hits.items()}
-    picked = sources.llm_json(
-        f'Shopper wants "{item}". For each platform pick the result that is that product (same brand and size '
-        'if given) and its selling price in rupees from the title/snippet. JSON object '
-        '{platform: {"i": result index, "name": product, "price": number}}; omit a platform with no match or no price.\n'
-        + json.dumps(hits, ensure_ascii=False)) or {}
-    rows = []
-    for p, (_, search) in QUICK_COMMERCE.items():
-        got = picked.get(p) if isinstance(picked, dict) else None
-        res = hits[p]
-        if isinstance(got, dict) and isinstance(got.get("price"), (int, float)):
-            i = got.get("i") if isinstance(got.get("i"), int) and got["i"] < len(res) else 0
-            rows.append({"platform": p, "item": got.get("name") or res[i]["title"], "item_price": float(got["price"]),
-                         "total": float(got["price"]), "estimate": True, "link": res[i]["link"],
-                         "note": "listed price; delivery/handling extra" + (" (Flipkart price; Minutes may differ)" if p.startswith("Flipkart") else "")})
+def stream(uid, kind, q, area, city, lat, lng):
+    """Yield {"type":"lane", platform, rows, error?} per platform as each finishes, then coupons, then done."""
+    with ThreadPoolExecutor(8) as ex:
+        if kind == "grocery":
+            jobs = {ex.submit(instamart, uid, q, lat, lng): "Instamart", ex.submit(blinkit, q, lat, lng): "Blinkit",
+                    ex.submit(flipkart, q): "Flipkart", ex.submit(amazon, q): "Amazon",
+                    ex.submit(serp_price, "Zepto", q): "Zepto", ex.submit(serp_price, "BigBasket", q): "BigBasket"}
+            cps = {}
         else:
-            rows.append({"platform": p, "item": item, "item_price": None, "total": None, "estimate": True,
-                         "link": search.format(quote_plus(item)), "note": "no listed price found, open to check"})
-    return rows
+            jobs = {ex.submit(zomato_food, q, area, city): "Zomato"}
+            if store.get_token(uid, "food")[0]:
+                jobs[ex.submit(swiggy_food, uid, q)] = "Swiggy"
+            else:
+                yield {"type": "lane", "platform": "Swiggy", "rows": [],
+                       "error": {"error": "Connect Swiggy to see its real bill", "reconnect": True}}
+            cps = {ex.submit(coupons, p): p for p in ("Swiggy", "Zomato")}
+        found = []
+        for f in as_completed(jobs):
+            try:
+                rows = f.result()
+                found += rows
+                yield {"type": "lane", "platform": jobs[f], "rows": rows}
+            except Exception as e:  # one platform failing must not sink the rest
+                yield {"type": "lane", "platform": jobs[f], "rows": [], "error": _err(e)}
+        if kind != "grocery":
+            try:
+                rows = local_rows(found, lat, lng)
+                yield {"type": "lane", "platform": "Direct pickup", "rows": rows,
+                       **({} if rows else {"error": {"error": "None of these restaurants has a counter within 8 km on Google Maps (many are delivery-only kitchens)"}})}
+            except Exception as e:
+                yield {"type": "lane", "platform": "Direct pickup", "rows": [], "error": _err(e)}
+        for f in as_completed(cps):
+            yield {"type": "coupons", "platform": cps[f], "coupons": f.result()}
+    yield {"type": "done"}
 
 
-def grocery(uid, item):
-    with ThreadPoolExecutor(2) as ex:
-        im = ex.submit(_safe, instamart, uid, item)
-        qc = ex.submit(_safe, serp_prices, item)
-        (im_rows, im_err), (qc_rows, qc_err) = im.result(), qc.result()
-    rows = im_rows[:2] + qc_rows
-    rows.sort(key=lambda r: (r["total"] is None, r["total"] or 0))
-    return {"rows": rows, "errors": {k: v for k, v in {"Instamart": im_err, "Quick commerce": qc_err}.items() if v},
-            "coupons": {}}
-
+# ---------------- ordering ----------------
 
 def order(uid, o, confirm):
     """Build the cart (preview) or place it. Payment is cash on delivery only, never auto-paid online."""
@@ -197,8 +284,9 @@ def order(uid, o, confirm):
         return {"placed": mcp.tool("place_food_order", addressId=o["addressId"], paymentMethod="Cash")}
     if o["platform"] == "instamart":
         mcp = MCP("im", store.get_token(uid, "im")[0])
+        addr = o.get("addressId") or _swiggy_address(mcp)
         if not confirm:
-            mcp.tool("update_cart", selectedAddressId=o["addressId"], items=[{"spinId": o["spinId"], "quantity": 1}])
+            mcp.tool("update_cart", selectedAddressId=addr, items=[{"spinId": o["spinId"], "quantity": 1}])
             return {"cart": mcp.tool("get_cart")}
-        return {"placed": mcp.tool("checkout", addressId=o["addressId"], paymentMethod="COD")}
+        return {"placed": mcp.tool("checkout", addressId=addr, paymentMethod="COD")}
     raise ValueError("unknown platform")

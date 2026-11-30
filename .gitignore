@@ -8,3 +8,4 @@ __pycache__/
 .swarm/
 backend/.claude-flow/
 backend/.swarm/
+backend/.next/

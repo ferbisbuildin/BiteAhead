@@ -1,5 +1,5 @@
 @echo off
-rem Double-click to run BiteAhead: installs deps once, starts the server, opens the app.
+rem Double-click to run BiteAhead: installs everything once, builds the web app, starts the server, opens it.
 cd /d "%~dp0"
 if not exist .env (
   copy .env.example .env >nul
@@ -8,6 +8,13 @@ if not exist .env (
   exit /b
 )
 python -m pip install -q -r backend\requirements.txt
+if not exist web\out\index.html (
+  echo Building the web app, first run only...
+  pushd web
+  call npm install --no-audit --no-fund
+  call npm run build
+  popd
+)
 start "" http://localhost:8765
 cd backend
 python app.py
