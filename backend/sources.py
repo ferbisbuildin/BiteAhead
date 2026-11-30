@@ -153,6 +153,11 @@ def zomato_menus(dish, area, city, limit=5):
         return [m for m in ex.map(one, pages) if m["items"]]
 
 
+def big_photo(url):
+    """Google Maps thumbnails come at ~150px; the same URL serves any size."""
+    return re.sub(r"=w\d+-h\d+", "=w800-h600", url) if url else url
+
+
 # ---- geo ----
 def road_km(lat1, lng1, lat2, lng2):
     """Haversine x1.3: a typical city road/straight-line ratio."""
@@ -163,8 +168,12 @@ def road_km(lat1, lng1, lat2, lng2):
 
 
 # ---- LLM (Gemini via its OpenAI-compatible endpoint; OpenRouter free model as fallback) ----
-_LLMS = [
-    ("GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "gemini-2.5-flash"),
+_GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+# Each Gemini model has its own free daily quota (2.5-flash allows only 20 a day), so walk down the list.
+_LLMS = [("GROQ_API_KEY", "https://api.groq.com/openai/v1/chat/completions", "llama-3.3-70b-versatile")] + [
+    ("GEMINI_API_KEY", _GEMINI, m) for m in
+         ("gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-31b-it",
+          "gemini-flash-latest", "gemini-2.5-flash")] + [
     ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1/chat/completions", "meta-llama/llama-3.3-70b-instruct:free"),
 ]
 
@@ -216,9 +225,24 @@ def same_dish(dish, names, veg=False):
 
 
 def coupons(platform):
-    """Today's public coupon codes for a platform, from Google results."""
+    """Today's public coupon codes for a platform, from Google results, with their terms read out so the
+    best one can be applied to a price: [{code, offer, pct, flat, max, min_order, new_users_only}]."""
     res = google(f"{platform} coupon code today")[:8]
-    got = llm_json(f"From these search results list coupon codes for {platform} with what each gives. "
-                   'JSON list of {"code":..., "offer":...}; skip anything without a real code.\n'
-                   + "\n".join(f"- {x.get('title')}: {x.get('snippet')}" for x in res))
-    return got if isinstance(got, list) else []
+    got = llm_json(
+        f"From these search results list coupon codes for {platform}. For each give the terms as numbers: "
+        '"pct" percent off (0 if flat), "flat" rupees off (0 if percent), "max" the discount cap in rupees '
+        '(0 if none stated), "min_order" minimum order in rupees (0 if none), "new_users_only" true if it is '
+        'for first orders or new users, false otherwise. Skip anything without a real code or tied to a bank/card. '
+        'JSON list of {"code","offer","pct","flat","max","min_order","new_users_only"}.\n'
+        + "\n".join(f"- {x.get('title')}: {x.get('snippet')}" for x in res))
+
+    def num(v):
+        try:
+            return max(0.0, float(v or 0))
+        except (TypeError, ValueError):
+            return 0.0
+
+    return [{"code": str(c["code"])[:24], "offer": str(c.get("offer") or "")[:80], "pct": min(num(c.get("pct")), 100),
+             "flat": num(c.get("flat")), "max": num(c.get("max")), "min_order": num(c.get("min_order")),
+             "new_users_only": bool(c.get("new_users_only"))}
+            for c in (got if isinstance(got, list) else []) if isinstance(c, dict) and c.get("code")]

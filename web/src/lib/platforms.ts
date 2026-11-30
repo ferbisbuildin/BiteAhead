@@ -33,10 +33,10 @@ export const PLATFORM_SOURCE: Record<string, string> = {
   BigBasket: "Listed price on Google",
 };
 
+/** What the user connects: one Swiggy sign-in covers Food and Instamart. `key` is what /api/me reports. */
 export const CONNECTIONS = [
-  { vertical: "food", label: "Swiggy" },
-  { vertical: "im", label: "Instamart" },
-  { vertical: "zomato", label: "Zomato" },
+  { vertical: "swiggy", key: "food", label: "Swiggy", covers: "Food and Instamart" },
+  { vertical: "zomato", key: "zomato", label: "Zomato", covers: "Food" },
 ] as const;
 
 export const EXAMPLES: Record<Kind, string[]> = {

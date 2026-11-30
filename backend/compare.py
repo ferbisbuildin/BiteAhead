@@ -4,6 +4,7 @@
 Every row: platform, item, total (what you pay, or None), estimate (True unless it's a real bill), plus
 optional restaurant/qty/image/link/order/note.
 """
+import json
 import math
 import re
 import time
@@ -41,6 +42,41 @@ def coupons(platform):
     return hit[1]
 
 
+def best_offer(platform, amount, new_user=False):
+    """The web coupon that takes the most off this amount, by its stated terms: (code, rupees off) or (None, 0).
+    shortcut: estimate from the coupon's published terms; the app's checkout is the final word."""
+    best = (None, 0)
+    for c in coupons(platform):
+        if (c["new_users_only"] and not new_user) or amount < c["min_order"]:
+            continue
+        off = c["flat"] or amount * c["pct"] / 100
+        off = min(off, c["max"]) if c["max"] else off
+        off = min(off, amount * 0.5)  # web codes are often overstated; never estimate more than half off
+        if off > best[1]:
+            best = (c["code"], round(off))
+    return best
+
+
+def _swiggy_best_coupon(mcp, rid, addr, to_pay):
+    """Try each coupon Swiggy says applies to this cart; keep the lowest real bill. Leaves the best one applied."""
+    got = mcp.tool("fetch_food_coupons", restaurantId=rid, addressId=addr)
+    codes = [c.get("id") or c.get("code") for sec in got.get("coupon_sections") or [] for c in sec.get("coupons") or []
+             if c.get("applicable")]
+    best = (None, to_pay, 0)
+    for code in [c for c in codes if c][:5]:  # each try is a live call; the top few carry the big offers
+        try:
+            cart = mcp.tool("apply_food_coupon", couponCode=code, addressId=addr)
+        except MCPError:
+            continue
+        off = find(cart, "coupon_discount") or 0
+        pay = find(cart, "to_pay")
+        if off and pay is not None and float(pay) < best[1]:
+            best = (code, float(pay), float(off))
+    if best[0]:
+        mcp.tool("apply_food_coupon", couponCode=best[0], addressId=addr)  # the last try may not be the best
+    return best
+
+
 # ---------------- food ----------------
 
 def _swiggy_address(mcp):
@@ -72,8 +108,17 @@ def swiggy_food(uid, dish, veg=False):
             to_pay = find(cart, "to_pay") or find(cart, "toPay") or find(cart, "grandTotal")
             if to_pay is not None:
                 row["total"], row["estimate"] = float(to_pay), False
+                row["fees"] = round(float(to_pay) - price)  # delivery + packaging + taxes, from Swiggy's own bill
+                try:
+                    code, pay, off = _swiggy_best_coupon(mcp, rid, addr, float(to_pay))
+                except MCPError:
+                    code = None
+                if code:
+                    row.update(total=pay, before=float(to_pay), coupon=code, coupon_off=off)
+                    row["order"]["coupon"] = code
         if row["total"] is None:  # same fee model as the real cart, minus coupons
             row["total"] = round(price * 1.05 + 40)
+            row["fees"] = row["total"] - round(price)
         rows.append(row)
     return rows
 
@@ -87,10 +132,14 @@ def zomato_food(dish, area, city, veg=False):
         for i in idx:
             name, price, image = menu["items"][i]
             fees = ZOMATO_FEES["delivery"] + ZOMATO_FEES["platform"] + price * ZOMATO_FEES["gst"]
-            rows.append({"platform": "Zomato", "restaurant": menu["restaurant"], "item": name,
-                         "item_price": price, "total": round(price + fees), "estimate": True,
-                         "link": menu["url"], "image": image,
-                         "note": f"₹{price} + ~₹{ZOMATO_FEES['delivery']} delivery + ₹{ZOMATO_FEES['platform']} platform fee + 5% GST"})
+            code, off = best_offer("Zomato", price)
+            row = {"platform": "Zomato", "restaurant": menu["restaurant"], "item": name,
+                   "item_price": price, "total": round(price + fees - off), "estimate": True, "fees": round(fees),
+                   "link": menu["url"], "image": image,
+                   "note": f"₹{price} + ~₹{ZOMATO_FEES['delivery']} delivery + ₹{ZOMATO_FEES['platform']} platform fee + 5% GST"}
+            if code:
+                row.update(before=round(price + fees), coupon=code, coupon_off=off)
+            rows.append(row)
     return sorted(rows, key=lambda r: r["total"])
 
 
@@ -121,10 +170,10 @@ def local_rows(app_rows, lat, lng):
             return None
         who, fee = courier(km)
         return {"platform": "Direct pickup", "via": who, "restaurant": place.get("title") or r["restaurant"],
-                "item": r["item"], "item_price": r["item_price"], "total": round(r["item_price"] + fee),
+                "item": r["item"], "item_price": r["item_price"], "total": round(r["item_price"] + fee), "fees": fee,
                 "estimate": True, "km": km, "rating": place.get("rating"), "reviews_count": place.get("reviews"),
                 "address": place.get("address"), "phone": place.get("phone"),
-                "reviews": sources.reviews(place.get("data_id")), "image": r.get("image") or place.get("thumbnail"),
+                "reviews": sources.reviews(place.get("data_id")), "image": r.get("image") or sources.big_photo(place.get("thumbnail")),
                 "link": "https://www.rapido.bike/" if who.startswith("Rapido") else "https://porter.in/",
                 "note": f"₹{r['item_price']:.0f} at the counter + {who} ≈ ₹{fee} for {km} km"}
 
@@ -144,7 +193,7 @@ def famous(dish, city, lat, lng):
     return [{"platform": "Famous in town", "item": p.get("title"), "restaurant": p.get("type"), "total": None,
              "estimate": True, "rating": p.get("rating"), "reviews_count": p.get("reviews"),
              "km": sources.road_km(lat, lng, p["gps_coordinates"]["latitude"], p["gps_coordinates"]["longitude"]),
-             "address": p.get("address"), "phone": p.get("phone"), "image": p.get("thumbnail"),
+             "address": p.get("address"), "phone": p.get("phone"), "image": sources.big_photo(p.get("thumbnail")),
              "price_range": p.get("price"), "open_state": p.get("open_state"), "reviews": rv,
              "link": f"https://www.google.com/maps/search/?api=1&query={quote_plus(p.get('title') or dish)}&query_place_id={p.get('place_id')}",
              "note": f"{p.get('reviews') or 0} Google reviews"}
@@ -286,12 +335,21 @@ def stream(uid, kind, q, area, city, lat, lng):
         if kind != "grocery":
             try:
                 rows = learn.mark_usual(uid, local_rows(found, lat, lng))
+                found += rows
                 yield {"type": "lane", "platform": "Direct pickup", "rows": rows,
                        **({} if rows else {"error": {"error": "None of these restaurants has a counter within 8 km on Google Maps (many are delivery-only kitchens)"}})}
             except Exception as e:
                 yield {"type": "lane", "platform": "Direct pickup", "rows": [], "error": _err(e)}
         for f in as_completed(cps):
             yield {"type": "coupons", "platform": cps[f], "coupons": f.result()}
+    priced = sorted((r for r in found if r.get("total") and r.get("in_stock") is not False), key=lambda r: r["total"])
+    if priced:  # remembered for "recent comparisons" on the home screen
+        lows = {}
+        for r in priced:  # each app's cheapest option; "saved" is against the dearest of those
+            lows.setdefault(r["platform"], r["total"])
+        top = max(lows.values())
+        store.log(uid, "result", priced[0]["platform"], q, kind, priced[0]["total"])
+        store.kv(f"result:{uid}:{kind}:{q.lower()}", json.dumps({"image": priced[0].get("image"), "worst": top}))
     yield {"type": "done"}
 
 
@@ -304,6 +362,11 @@ def order(uid, o, confirm):
         if not confirm:
             mcp.tool("update_food_cart", restaurantId=o["restaurantId"], addressId=o["addressId"],
                      cartItems=[{"menu_item_id": o["itemId"], "quantity": 1}])
+            if o.get("coupon"):  # the code that gave the lowest bill during the comparison
+                try:
+                    mcp.tool("apply_food_coupon", couponCode=o["coupon"], addressId=o["addressId"])
+                except MCPError:
+                    pass  # expired since: the bill below shows the price without it
             return {"cart": mcp.tool("get_food_cart", addressId=o["addressId"])}
         return {"placed": mcp.tool("place_food_order", addressId=o["addressId"], paymentMethod="Cash")}
     if o["platform"] == "instamart":

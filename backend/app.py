@@ -75,6 +75,17 @@ def for_you(sid: str | None = Cookie(None)):
     return {"searches": learn.for_you(uid), "idea": learn.idea(uid)}
 
 
+@app.get("/api/recent")
+def recent(sid: str | None = Cookie(None)):
+    return {"recent": learn.recent(_uid(sid))}
+
+
+@app.get("/api/coupons")
+def todays_coupons(sid: str | None = Cookie(None)):
+    _uid(sid)
+    return {p: compare.coupons(p) for p in ("Swiggy", "Zomato")}
+
+
 @app.post("/api/event")
 def event(kind: str = Body(embed=True), platform: str = Body("", embed=True), item: str = Body("", embed=True),
           restaurant: str = Body("", embed=True), sid: str | None = Cookie(None)):
@@ -87,10 +98,12 @@ def event(kind: str = Body(embed=True), platform: str = Body("", embed=True), it
 
 @app.get("/connect/{vertical}")
 def connect(vertical: str, sid: str | None = Cookie(None)):
-    if vertical not in URLS:
+    """swiggy = Food then Instamart in one go (separate MCP servers, separate tokens); zomato; or one vertical."""
+    first, then = {"swiggy": ("food", "im")}.get(vertical, (vertical, None))
+    if first not in URLS:
         raise HTTPException(404)
     try:
-        return RedirectResponse(auth.login_url(_uid(sid), vertical))
+        return RedirectResponse(auth.login_url(_uid(sid), first, then))
     except RuntimeError as e:  # e.g. Zomato refusing our app until they approve access
         return HTMLResponse(f"<p>{escape(str(e))}</p><p><a href='{FRONTEND}'>Back</a></p>", 502)
 
@@ -100,7 +113,9 @@ def callback(code: str = "", state: str = "", error: str = ""):
     try:
         if error or not code:
             raise ValueError(error or "no code")
-        auth.callback(code, state)
+        then = auth.callback(code, state)
+        if then:
+            return RedirectResponse(f"/connect/{then}")
     except (KeyError, ValueError, httpx.HTTPError) as e:
         return HTMLResponse(f"<p>Login failed: {escape(str(e))}. <a href='{FRONTEND}'>Back</a></p>", 400)
     return RedirectResponse(FRONTEND)

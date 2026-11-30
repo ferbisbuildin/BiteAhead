@@ -23,7 +23,9 @@ def weights(uid):
     """{"rest:<name>": w, "item:<name>": w, "q:<food|grocery>:<query>": w} from the last 90 days."""
     w = Counter()
     for ts, kind, platform, item, restaurant, _ in store.events(uid):
-        k = KIND_WEIGHT.get(kind, 1) * _decay(ts)
+        if kind not in KIND_WEIGHT:  # "result" rows record what we found, not what the user chose
+            continue
+        k = KIND_WEIGHT[kind] * _decay(ts)
         if kind == "search":
             w[f"q:{platform}:{item.lower()}"] += k  # platform holds the search kind for search events
         else:
@@ -75,6 +77,21 @@ def idea(uid):
     got = {"title": str(got["title"])[:60], "why": str(got.get("why", ""))[:140], "items": [str(i)[:40] for i in got["items"][:3]]}
     store.kv(key, json.dumps(got))
     return got
+
+
+def recent(uid, n=6):
+    """Last comparisons, newest first, one per query: what was searched, where it was cheapest and for how much."""
+    out, seen = [], set()
+    for ts, kind, platform, q, search_kind, amount in store.events(uid, days=30):
+        if kind != "result" or (search_kind, q.lower()) in seen:
+            continue
+        seen.add((search_kind, q.lower()))
+        extra = json.loads(store.kv(f"result:{uid}:{search_kind}:{q.lower()}") or "{}")
+        out.append({"q": q, "kind": search_kind, "platform": platform, "total": amount, "when": ts,
+                    "image": extra.get("image"), "worst": extra.get("worst")})
+        if len(out) == n:
+            break
+    return out
 
 
 def budget_status(uid):

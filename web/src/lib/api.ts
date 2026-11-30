@@ -24,6 +24,10 @@ export interface Row {
   note?: string;
   reviews?: { rating: number; text: string; when: string }[];
   usual?: boolean;
+  fees?: number;
+  before?: number;
+  coupon?: string;
+  coupon_off?: number;
   price_range?: string;
   open_state?: string;
   order?: Record<string, string> | null;
@@ -40,6 +44,7 @@ export type StreamEvent =
 export interface Profile { diet: "any" | "veg"; budget: number | null }
 export interface Budget { budget: number | null; spent: number; left: number | null; days_left: number }
 export interface Me { connected: Record<string, boolean>; profile: Profile; budget: Budget }
+export interface Recent { q: string; kind: Kind; platform: string; total: number; when: number; image: string | null; worst: number | null }
 export interface Idea { title: string; why: string; items: string[] }
 
 export class ApiError extends Error {
@@ -63,6 +68,8 @@ export const api = {
   forYou: () => call<{ searches: { kind: Kind; q: string }[]; idea: Idea | null }>("/api/foryou"),
   opened: (r: Row) =>
     call("/api/event", { method: "POST", body: JSON.stringify({ kind: "open", platform: r.platform, item: r.item, restaurant: r.restaurant ?? "" }) }).catch(() => {}),
+  recent: () => call<{ recent: Recent[] }>("/api/recent"),
+  coupons: () => call<Record<string, Coupon[]>>("/api/coupons"),
   login: (name: string) => call<{ name: string }>("/api/login", { method: "POST", body: JSON.stringify({ name }) }),
   /** `o` carries the row's item, restaurant and amount too, so a placed order counts toward the budget. */
   order: (o: Record<string, string | number>, confirm = false) =>

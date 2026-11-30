@@ -40,11 +40,12 @@ def _client(v, meta):
     return cid
 
 
-def login_url(uid, v):
+def login_url(uid, v, then=None):
+    """then: the next vertical to sign in to right after this one (Swiggy Food, then Instamart)."""
     meta = _meta(v)
     verifier = secrets.token_urlsafe(64)
     state = secrets.token_urlsafe(16)
-    _pending[state] = (uid, v, verifier)
+    _pending[state] = (uid, v, verifier, then)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     return meta["authorization_endpoint"] + "?" + urlencode({
         "response_type": "code", "client_id": _client(v, meta), "redirect_uri": REDIRECT, "scope": SCOPE,
@@ -60,10 +61,10 @@ def _token(v, **form):
 
 
 def callback(code, state):
-    uid, v, verifier = _pending.pop(state)  # KeyError = forged/stale state, refused by caller
+    uid, v, verifier, then = _pending.pop(state)  # KeyError = forged/stale state, refused by caller
     t = _token(v, grant_type="authorization_code", code=code, redirect_uri=REDIRECT, code_verifier=verifier)
     store.save_token(uid, v, t["access_token"], t.get("refresh_token", ""))
-    return v
+    return then
 
 
 def refresh(uid, v):

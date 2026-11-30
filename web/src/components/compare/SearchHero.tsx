@@ -5,54 +5,103 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Loader2, MapPin, Search, Soup, ShoppingBasket } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { focusRing } from "@/lib/design";
 import type { Kind } from "@/lib/api";
 import { EXAMPLES } from "@/lib/platforms";
-import { Button } from "@/components/ui/button";
 
 export interface Query { kind: Kind; q: string; area: string; city: string }
 
-export function SearchHero({ busy, onSearch, current }: { busy: boolean; onSearch: (q: Query) => void; current: Query | null }) {
-  const [kind, setKind] = useState<Kind>("food");
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+/** Navy hero card: greeting, the question, and one white search pill. */
+export function SearchHero({ busy, onSearch, current, kind, onKind }: {
+  busy: boolean; onSearch: (q: Query) => void; current: Query | null; kind: Kind; onKind: (k: Kind) => void;
+}) {
   const [q, setQ] = useState("");
   const [area, setArea] = useState("");
   const [city, setCity] = useState("Jaipur");
-  // the placeholder cycles through examples, showing what kind of thing to type
+  const [hello, setHello] = useState("");
   const [hint, setHint] = useState(0);
+
   useEffect(() => {
-    const t = setInterval(() => setHint((h) => h + 1), 2600);
+    queueMicrotask(() => {
+      setHello(greeting());
+      try {
+        const p = JSON.parse(localStorage.getItem("ba_place") || "{}");
+        if (p.area) setArea(p.area);
+        if (p.city) setCity(p.city);
+      } catch { /* first visit */ }
+    });
+    const t = setInterval(() => setHint((h) => h + 1), 2600);  // cycles example dishes in the empty box
     return () => clearInterval(t);
   }, []);
-  const examples = EXAMPLES[kind];
-  // a search started elsewhere (a "For you" chip) shows up in the box too
+  // a search started elsewhere (a tile, a taste chip) shows up in the box too
   useEffect(() => {
-    if (!current) return;
-    queueMicrotask(() => { setKind(current.kind); setQ(current.q); });
+    if (current) queueMicrotask(() => setQ(current.q));
   }, [current]);
 
+  const examples = EXAMPLES[kind];
   const submit = (text = q) => {
     if (!text.trim() || busy) return;
-    setQ(text);
-    onSearch({ kind, q: text.trim(), area: area.trim(), city: city.trim() || "Jaipur" });
-    localStorage.setItem("ba_place", JSON.stringify({ area: area.trim(), city: city.trim() || "Jaipur" }));
+    const place = { area: area.trim(), city: city.trim() || "Jaipur" };
+    localStorage.setItem("ba_place", JSON.stringify(place));
+    onSearch({ kind, q: text.trim(), ...place });
   };
 
   return (
-    <section className="relative overflow-hidden border-b border-border bg-surface">
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-glow opacity-70" />
-      <div className="relative mx-auto flex max-w-5xl flex-col gap-5 px-5 py-10 lg:px-8 lg:py-14">
-        <div className="flex w-fit gap-1 rounded-full bg-muted p-1" role="tablist" aria-label="What are you looking for">
+    <motion.section
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+      className="relative isolate overflow-hidden rounded-2xl bg-[#0b1030] px-6 py-8 text-white shadow-layered md:px-10 md:py-10"
+    >
+      {/* the accent shapes: the one loud element, like a plate seen from above */}
+      <motion.div
+        aria-hidden
+        initial={{ scale: 0.6, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay: 0.1 }}
+        className="absolute -right-24 -top-28 -z-10 size-[26rem] rounded-full bg-brand-500"
+      />
+      <motion.div
+        aria-hidden
+        initial={{ scale: 0.6, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay: 0.25 }}
+        className="absolute -bottom-40 right-40 -z-10 size-72 rounded-full bg-brand-700/60"
+      />
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="flex items-center gap-1.5 text-sm font-medium text-white/75">
+            {hello && <>{hello}, </>}<MapPin className="size-3.5" aria-hidden /> {city}
+          </p>
+          <AnimatePresence mode="wait">
+            <motion.h1
+              key={kind}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+              className="mt-1 font-heading text-3xl font-extrabold tracking-[-0.02em] md:text-[2.6rem] md:leading-[1.1]"
+            >
+              {kind === "food" ? "What are you craving?" : "What do you need from the store?"}
+            </motion.h1>
+          </AnimatePresence>
+        </div>
+        <div className="flex gap-1 rounded-full bg-white/10 p-1 backdrop-blur" role="tablist" aria-label="What are you looking for">
           {(["food", "grocery"] as const).map((k) => (
             <button
               key={k}
               type="button"
               role="tab"
               aria-selected={kind === k}
-              onClick={() => setKind(k)}
+              onClick={() => onKind(k)}
               className={cn(
-                "flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-bold transition",
-                focusRing,
-                kind === k ? "bg-card text-foreground shadow-soft" : "text-muted-foreground hover:text-foreground"
+                "flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+                kind === k ? "bg-white text-[#0b1030]" : "text-white/80 hover:text-white"
               )}
             >
               {k === "food" ? <Soup className="size-4" aria-hidden /> : <ShoppingBasket className="size-4" aria-hidden />}
@@ -60,93 +109,58 @@ export function SearchHero({ busy, onSearch, current }: { busy: boolean; onSearc
             </button>
           ))}
         </div>
-
-        <AnimatePresence mode="wait">
-          <motion.h1
-            key={kind}
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-            className="max-w-3xl font-heading text-4xl font-extrabold tracking-[-0.02em] text-foreground md:text-5xl"
-          >
-            {kind === "food" ? "What are you craving?" : "What do you need from the store?"}
-          </motion.h1>
-        </AnimatePresence>
-
-        <motion.form
-          initial={{ opacity: 0, y: 24, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.6, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
-          onSubmit={(e) => { e.preventDefault(); submit(); }}
-          className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-2 shadow-layered md:flex-row md:items-center"
-        >
-          <label className="relative flex min-w-0 flex-[2] items-center gap-2 px-3">
-            <Search className="size-5 shrink-0 text-brand-500" strokeWidth={2.4} aria-hidden />
-            <span className="sr-only">Dish or item</span>
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              aria-describedby="search-hint"
-              className="peer h-12 w-full min-w-0 bg-transparent text-lg font-semibold text-foreground outline-none"
-            />
-            {!q && (
-              <span id="search-hint" aria-hidden className="pointer-events-none absolute left-10 overflow-hidden text-lg font-semibold text-muted-foreground/60">
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.span
-                    key={examples[hint % examples.length]}
-                    className="block"
-                    initial={{ y: "100%", opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    exit={{ y: "-100%", opacity: 0 }}
-                    transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                  >
-                    {examples[hint % examples.length]}
-                  </motion.span>
-                </AnimatePresence>
-              </span>
-            )}
-          </label>
-          <label className={cn("flex min-w-0 flex-1 items-center gap-2 border-border px-3 md:border-l", kind === "grocery" && "md:flex-[0.8]")}>
-            <MapPin className="size-4 shrink-0 text-muted-foreground" strokeWidth={2.4} aria-hidden />
-            <span className="sr-only">Area</span>
-            <input
-              value={area}
-              onChange={(e) => setArea(e.target.value)}
-              placeholder="Area, e.g. Malviya Nagar"
-              className="h-12 w-full min-w-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
-            />
-            <span className="sr-only">City</span>
-            <input
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              className="h-12 w-20 min-w-0 bg-transparent text-sm font-semibold text-foreground outline-none"
-              aria-label="City"
-            />
-          </label>
-          <Button type="submit" size="lg" disabled={busy || !q.trim()} className="h-12 px-6 text-base">
-            {busy ? <Loader2 className="size-4 animate-spin" strokeWidth={2.4} /> : "Find cheapest"}
-          </Button>
-        </motion.form>
-
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Try</span>
-          {EXAMPLES[kind].map((x, i) => (
-            <motion.button
-              key={`${kind}-${x}`}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.25 + i * 0.05, duration: 0.35 }}
-              whileTap={{ scale: 0.96 }}
-              type="button"
-              onClick={() => submit(x)}
-              className={cn("rounded-full border border-border bg-card px-3 py-1 font-semibold text-foreground transition hover:border-brand-300", focusRing)}
-            >
-              {x}
-            </motion.button>
-          ))}
-        </div>
       </div>
-    </section>
+
+      <motion.form
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.55, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
+        onSubmit={(e) => { e.preventDefault(); submit(); }}
+        className="mt-7 flex flex-col gap-1 rounded-[1.75rem] bg-white p-1.5 text-neutral-900 shadow-layered md:flex-row md:items-center md:rounded-full"
+      >
+        <label className="relative flex min-w-0 flex-[2] items-center gap-2.5 pl-4 pr-2">
+          {busy ? <Loader2 className="size-5 shrink-0 animate-spin text-brand-500" aria-hidden /> : <Search className="size-5 shrink-0 text-brand-500" strokeWidth={2.4} aria-hidden />}
+          <span className="sr-only">Dish or item</span>
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            aria-describedby="search-hint"
+            className="h-12 w-full min-w-0 bg-transparent text-lg font-semibold outline-none"
+          />
+          {!q && (
+            <span id="search-hint" aria-hidden className="pointer-events-none absolute left-12 overflow-hidden text-lg text-neutral-400">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={`${kind}-${hint % examples.length}`}
+                  className="block"
+                  initial={{ y: "100%", opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: "-100%", opacity: 0 }}
+                  transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                >
+                  Try &ldquo;{examples[hint % examples.length]}&rdquo;
+                </motion.span>
+              </AnimatePresence>
+            </span>
+          )}
+        </label>
+        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-neutral-200 px-4 md:rounded-none md:border-0 md:border-l">
+          <MapPin className="size-4 shrink-0 text-neutral-400" strokeWidth={2.4} aria-hidden />
+          <span className="sr-only">Area</span>
+          <input value={area} onChange={(e) => setArea(e.target.value)} placeholder="Your area"
+            className="h-11 w-full min-w-0 bg-transparent text-sm font-semibold outline-none placeholder:font-normal placeholder:text-neutral-500" />
+          <input value={city} onChange={(e) => setCity(e.target.value)} aria-label="City"
+            className="h-11 w-20 min-w-0 bg-transparent text-sm font-semibold outline-none" />
+        </label>
+        <motion.button
+          whileTap={{ scale: 0.96 }}
+          type="submit"
+          disabled={busy || !q.trim()}
+          className="h-12 shrink-0 rounded-full bg-brand-500 px-7 text-base font-extrabold text-white transition hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60"
+        >
+          {busy ? "Checking…" : "Find cheapest"}
+        </motion.button>
+      </motion.form>
+    </motion.section>
   );
 }
