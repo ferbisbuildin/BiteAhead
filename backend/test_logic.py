@@ -120,3 +120,26 @@ def test_zomato_same_place_picks_same_portion(monkeypatch):
     assert compare._zomato_row(menu, "Dal Tadka", True, False, menu_price=140)["item"] == "Dal Tadka"
     only_combo = {**menu, "items": [("Dal Tadka Combo", 395, None)]}
     assert compare._zomato_row(only_combo, "Dal Tadka", True, False, menu_price=140) is None
+
+
+def test_swiggy_cooldown_stops_calls_after_429(monkeypatch):
+    import io, urllib.error, swiggy_mcp
+    swiggy_mcp._COOL.clear()
+    hits = []
+
+    def refuse(req, timeout=None):
+        hits.append(1)
+        raise urllib.error.HTTPError(req.full_url, 429, "busy", {"Retry-After": "120"}, io.BytesIO(b""))
+
+    monkeypatch.setattr(swiggy_mcp.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(swiggy_mcp, "token_expired", lambda t: False)
+    c = swiggy_mcp.SwiggyMCPClient(token="t", url="https://x/food")
+    for _ in range(5):
+        try:
+            c.call("search_menu", {})
+        except swiggy_mcp.SwiggyMCPError as e:
+            assert "429" in str(e)
+    assert len(hits) == 1                        # the other four never reached Swiggy
+    assert 100 < swiggy_mcp.cooldown_left("https://x/food") <= 120
+    assert swiggy_mcp.cooldown_left("https://x/im") == 0   # Instamart has its own limit
+    swiggy_mcp._COOL.clear()

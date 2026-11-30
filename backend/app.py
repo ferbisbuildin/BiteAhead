@@ -26,6 +26,7 @@ from wallet_service import WalletService
 from appetite import build_profile, AppetiteProfile
 import taste_profile
 from catalog_fetcher import CatalogFetcher
+from swiggy_mcp import SwiggyMCPError
 from optimizer import optimize, Constraint
 from plan_service import PlanService
 from order_executor import OrderExecutor
@@ -1277,6 +1278,14 @@ def _daily(fn):
         return fn(conn, _daily_deps())
     except ValueError as e:
         raise HTTPException(400, str(e))
+    except (RuntimeError, SwiggyMCPError) as e:
+        import swiggy_mcp
+        left = swiggy_mcp.cooldown_left()
+        if left > 0 or "429" in str(e):
+            # Swiggy's rate limit, not a bug: say when it'll work; the page retries on its own
+            raise HTTPException(503, f"Swiggy is busy right now. Trying again in {max(1, round(left / 60))} min.",
+                                headers={"Retry-After": str(int(left) or 60)})
+        raise
     finally:
         conn.close()
 

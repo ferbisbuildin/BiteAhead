@@ -52,6 +52,24 @@ def token_expired(token):
         return False
 
 
+# Swiggy rate limits per account: after a 429, stop calling it entirely for a while (per server URL).
+# Without this every page load re-ran ~26 searches into the limit and kept it from ever lifting.
+_COOL = {}   # url -> (until_epoch, last_wait_s)
+
+
+def cooldown_left(url=None):
+    """Seconds until Swiggy may be called again (0 = now); any server when url is None."""
+    now = time.time()
+    return max([0] + [u - now for k, (u, _) in _COOL.items() if url in (None, k)])
+
+
+def _cool(url, retry_after=None):
+    _, last = _COOL.get(url, (0, 0))
+    wait = min(600, max(retry_after or 0, last * 2 if last else 60))   # 1, 2, 4, 8 ... 10 min
+    _COOL[url] = (time.time() + wait, wait)
+    print(f"[swiggy] rate limited: pausing calls to {url} for {wait:.0f}s")
+
+
 class SwiggyMCPClient:
     """JSON-RPC 2.0 client over MCP Streamable HTTP.
 
@@ -91,11 +109,15 @@ class SwiggyMCPClient:
         # Shorter timeout + one retry: Swiggy occasionally stalls a request;
         # a fresh connection usually succeeds, and we'd rather fail a single
         # query fast than hang the whole catalog build.
+        left = cooldown_left(self.url)
+        if left > 0:
+            raise SwiggyMCPError(f"HTTP 429: Swiggy is busy, trying again in {left / 60:.0f} min")
         last_err = None
         for attempt in range(2):
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                     raw = resp.read().decode()
+                _COOL.pop(self.url, None)   # Swiggy answers again: back to normal
                 return _parse_mcp_response(raw)
             except urllib.error.HTTPError as e:
                 body = e.read().decode(errors="replace")
@@ -108,7 +130,10 @@ class SwiggyMCPClient:
                     if wait <= 10:   # longer waits fail fast instead of stalling a request
                         time.sleep(wait)
                         continue
+                    _cool(self.url, wait)
                     raise SwiggyMCPError(f"HTTP 429: rate limited, retry after {wait:.0f}s") from e
+                if e.code == 429:
+                    _cool(self.url)
                 # 401 with an invalid/expired token is NOT transient — mark it so
                 # the app can prompt for a fresh login instead of hammering Swiggy
                 # with a dead JWT. (No refresh token is persisted; a full browser

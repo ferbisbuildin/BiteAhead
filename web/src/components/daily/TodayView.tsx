@@ -870,6 +870,8 @@ export function TodayView({
   } | null>(null);
   const [due, setDue] = useState<DailySlot["slot"] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  // Swiggy's rate limit ("Swiggy is busy…"): not an error to toast, the page retries by itself
+  const [swiggyBusy, setSwiggyBusy] = useState<string | null>(null);
   const [busyLabel, setBusyLabel] = useState("Thinking…");
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -932,9 +934,17 @@ export function TodayView({
       setData(t);
       setMemory(m);
       setLoadFailed(false);
+      setSwiggyBusy(null);
     } catch (e) {
       if (seq !== loadSeq.current) return;
       setLoadFailed(true);
+      if ((e as { status?: number }).status === 503) {
+        setSwiggyBusy(e instanceof Error ? e.message : "Swiggy is busy right now.");
+        setTimeout(() => {
+          if (seq === loadSeq.current) load();
+        }, 60_000);
+        return;
+      }
       toast.error(e instanceof Error ? e.message : "Couldn't load today");
     }
   }, [userId]);
@@ -1194,11 +1204,12 @@ export function TodayView({
       <div className="mx-auto flex w-full max-w-md flex-col items-center gap-3 px-4 py-24 text-center">
         <BowlIllustration className="size-24" />
         <p className="font-heading text-lg font-extrabold">
-          Couldn&apos;t load today&apos;s meals
+          {swiggyBusy ? "Swiggy needs a short break" : "Couldn’t load today’s meals"}
         </p>
-        <p className="text-sm text-muted-foreground">
-          BiteAhead or Swiggy didn&apos;t answer. Check your connection and try
-          again.
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          {swiggyBusy
+            ? `${swiggyBusy} This page retries by itself.`
+            : "BiteAhead or Swiggy didn’t answer. Check your connection and try again."}
         </p>
         <Button
           onClick={() => {
