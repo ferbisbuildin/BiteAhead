@@ -183,8 +183,11 @@ def local_rows(app_rows, lat, lng):
 def famous(dish, city, lat, lng):
     """The places people rate best for this dish in the city, delivery or not: rating weighted by
     how many reviews back it up, with the map, phone, hours and a recent review."""
-    places = [p for p in sources.maps(f"best {dish} in {city}", lat, lng)
+    places = [p for p in sources.maps(f"best {plain_dish(dish)} in {city}", lat, lng)
               if p.get("rating") and p.get("gps_coordinates")]
+    # Google's own order is relevance to the dish; re-ranking the whole list by reviews let big famous
+    # restaurants (that don't specialise in it) win every dish. So rank only Google's top few.
+    places = places[:5]
     places.sort(key=lambda p: -float(p["rating"]) * math.log10(int(p.get("reviews") or 0) + 10))
     top = places[:4]
     with ThreadPoolExecutor(4) as ex:
@@ -201,11 +204,23 @@ def famous(dish, city, lat, lng):
 
 # ---------------- one meal card, every app ----------------
 
-def _zomato_row(menu, dish, veg, similar):
+def plain_dish(name):
+    """'Paneer Tikka Pizza [7 inch]' -> 'Paneer Tikka Pizza': what a person would search for."""
+    s = re.sub(r"[\[(].*?[\])]", " ", name or "")
+    s = re.sub(r"\b(combo|regular|medium|large|small|full|half|\d+\s*(pcs?|pieces?|inch|ml|gm?s?))\b", " ", s, flags=re.I)
+    return re.sub(r"\s+", " ", s).strip(" -,&") or (name or "").strip()
+
+
+def _zomato_row(menu, dish, veg, similar, menu_price=None):
     names = [n for n, _, _ in menu["items"]]
-    idx = sources.same_dish(dish, names, veg)[:1]
+    idx = sources.same_dish(dish, names, veg)
     if not idx:
         return None
+    if menu_price:
+        # same restaurant: the closest price is the same portion (a 'Dal Tadka' match can also be the combo)
+        idx = sorted(idx, key=lambda i: abs(menu["items"][i][1] - menu_price))
+        if not 0.6 <= menu["items"][idx[0]][1] / menu_price <= 1.6:
+            return None   # only a different portion is listed: comparing it would mislead
     name, price, image = menu["items"][idx[0]]
     fees = ZOMATO_FEES["delivery"] + ZOMATO_FEES["platform"] + price * ZOMATO_FEES["gst"]
     code, off = best_offer("Zomato", price)
@@ -232,9 +247,9 @@ def compare_card(dish, restaurant, menu_price, city, lat, lng, area="", veg=Fals
             if url:
                 menu = sources.zomato_menu(url)
                 if same_place(restaurant, menu["restaurant"]):  # Google's hit must be this restaurant
-                    out["zomato"] = _zomato_row(menu, dish, veg, similar=False)
+                    out["zomato"] = _zomato_row(menu, dish, veg, similar=False, menu_price=menu_price)
             if not out["zomato"]:
-                rows = zomato_food(dish, area, city, veg)
+                rows = zomato_food(plain_dish(dish), area, city, veg)
                 if rows:
                     out["zomato"] = {**rows[0], "similar": True}
         except Exception as e:  # one source failing leaves that slot empty, never the card

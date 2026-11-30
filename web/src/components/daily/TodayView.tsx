@@ -57,7 +57,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ThinkingOrb } from "thinking-orbs";
 import { LottiePlayer } from "@/components/ui/LottiePlayer";
 import { msUntil, pushOn, remindersOn } from "@/lib/reminders";
-import Image from "next/image";
 import { TastePanel } from "./TastePanel";
 import { CustomiseCard } from "./CustomiseCard";
 import { CompareStrip } from "./CompareStrip";
@@ -129,30 +128,6 @@ function dayMonth(iso: string) {
 
 function greeting(h: number) {
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-}
-
-/**
- * Service attribution required by the Swiggy builders brand guidelines: one badge
- * per service, visible from discovery through confirmation, exact spelling.
- */
-const BRAND = {
-  Swiggy: { src: "/brand/swiggy.png", w: 2500, h: 731 },
-  Instamart: { src: "/brand/instamart.png", w: 768, h: 290 },
-} as const;
-function PoweredBy({ service }: { service: "Swiggy" | "Instamart" }) {
-  const b = BRAND[service];
-  return (
-    <span className="inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-white px-2 text-[10px] font-semibold text-neutral-600">
-      Powered by
-      <Image
-        src={b.src}
-        alt={service}
-        width={b.w}
-        height={b.h}
-        className={service === "Swiggy" ? "h-2.5 w-auto" : "h-3.5 w-auto"}
-      />
-    </span>
-  );
 }
 
 /** Swiggy's rating mark: white star in a solid green circle. */
@@ -342,7 +317,7 @@ function MealCard({
       <div className="relative aspect-[4/3] overflow-hidden bg-muted">
         <div className="absolute inset-0 transition-transform duration-500 ease-out group-hover/meal:scale-105">
           <DishImage
-            src={main.image_url}
+            src={main.image_url || (grocery ? undefined : card.compare?.zomato?.image) || undefined}
             alt={title}
             sizes="(min-width: 1280px) 280px, 50vw"
           />
@@ -480,7 +455,7 @@ function MealCard({
         )}
 
         {!grocery && card.compare !== undefined && (
-          <CompareStrip swiggyPrice={card.price} data={card.compare} />
+          <CompareStrip swiggyPrice={main.price * (main.quantity ?? 1)} data={card.compare} />
         )}
 
         {/* pushed to the bottom so nutrition, button and footer line up across a row of cards */}
@@ -599,12 +574,7 @@ function MealCard({
                         <span>
                           {o.platform === "food"
                             ? main.restaurant_name
-                            : "Instamart"}{" "}
-                          <PoweredBy
-                            service={
-                              o.platform === "food" ? "Swiggy" : "Instamart"
-                            }
-                          />
+                            : "Instamart"}
                         </span>
                         <span className="font-bold tabular-nums">
                           {o.status === "failed"
@@ -718,8 +688,7 @@ function MealCard({
                       : "Add to cart"}
                   </button>
                 )}
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-                  <PoweredBy service={grocery ? "Instamart" : "Swiggy"} />
+                <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1.5">
                   <div
                     role="group"
                     aria-label="Teach BiteAhead"
@@ -1986,7 +1955,7 @@ export function TodayView({
           </div>
           {liked.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              Order or rate a meal and BiteAhead learns what you like and what you'd pay.
+              Order or rate a meal and BiteAhead learns what you like and what you&apos;d pay.
             </p>
           ) : (
             <ul className="flex flex-wrap gap-1.5">
@@ -2281,12 +2250,6 @@ export function TodayView({
                               )}
                             </li>
                           ))}
-                          <li className="flex gap-1.5">
-                            <PoweredBy service="Swiggy" />
-                            {c.results.some(
-                              (r) => r.source === "instamart"
-                            ) && <PoweredBy service="Instamart" />}
-                          </li>
                         </ol>
                       )}
                     </motion.div>

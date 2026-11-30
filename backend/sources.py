@@ -26,7 +26,7 @@ class ScrapingdogError(Exception):
 
 CACHE_S = 6 * 3600  # repeat searches cost no credits and return instantly
 # the account allows this many requests in flight; one search fans out wider than that
-_slots = threading.BoundedSemaphore(int(os.environ.get("SCRAPINGDOG_CONCURRENCY", 15)))
+_slots = threading.BoundedSemaphore(int(os.environ.get("SCRAPINGDOG_CONCURRENCY", 6)))
 
 
 def _sd(path, **params):
@@ -36,12 +36,12 @@ def _sd(path, **params):
         t, body = hit.split("\n", 1)
         if time.time() - float(t) < CACHE_S:
             return body
-    for attempt in range(4):
+    for attempt in range(5):
         with _slots:
             r = _http.get(f"{SD}/{path}", params={"api_key": os.environ["SCRAPINGDOG_API_KEY"], **params})
-        if r.status_code != 429 or attempt == 3:
+        if r.status_code != 429 or attempt == 4:
             break
-        time.sleep(1.5 * (attempt + 1))  # "too many requests": wait for a slot to free up
+        time.sleep(2 ** (attempt + 1))  # "too many requests": back off 2, 4, 8, 16s for a slot to free up
     if r.status_code >= 400:  # own message: httpx's includes the URL, which carries the API key
         raise ScrapingdogError(f"Scrapingdog {path} {r.status_code}: {r.text[:160]}")
     store.kv(key, f"{time.time()}\n{r.text}")

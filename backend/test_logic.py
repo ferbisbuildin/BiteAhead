@@ -104,3 +104,19 @@ def test_order_executor_coupon_failure_keeps_cart():
             raise RuntimeError("coupons down")
 
     assert OrderExecutor(mode="mcp", mcp_client=Down(), address_id="a")._best_coupon("r", "a", 270) == (None, 270, 0)
+
+
+def test_plain_dish_strips_sizes_and_brackets():
+    assert compare.plain_dish("Paneer Tikka Pizza [7 inch]") == "Paneer Tikka Pizza"
+    assert compare.plain_dish("Benne Masala Dosa (2pcs)") == "Benne Masala Dosa"
+    assert compare.plain_dish("Jain chole poori combo") == "Jain chole poori"
+
+
+def test_zomato_same_place_picks_same_portion(monkeypatch):
+    menu = {"restaurant": "Punjabi Tadka", "url": "u",
+            "items": [("Dal Tadka Combo", 395, None), ("Dal Tadka", 150, None)]}
+    monkeypatch.setattr(compare.sources, "same_dish", lambda d, names, veg=False: list(range(len(names))))
+    monkeypatch.setattr(compare, "best_offer", lambda p, a: (None, 0))
+    assert compare._zomato_row(menu, "Dal Tadka", True, False, menu_price=140)["item"] == "Dal Tadka"
+    only_combo = {**menu, "items": [("Dal Tadka Combo", 395, None)]}
+    assert compare._zomato_row(only_combo, "Dal Tadka", True, False, menu_price=140) is None

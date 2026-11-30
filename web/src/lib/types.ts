@@ -78,6 +78,7 @@ export interface CompareOption {
   address?: string | null;
   link?: string | null;
   note?: string | null;
+  image?: string | null;
 }
 
 export interface CardCompare {

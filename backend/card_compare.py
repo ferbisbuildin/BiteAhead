@@ -6,6 +6,7 @@ plan shows at once and each card's comparison fills in when it lands.
 import json
 import os
 import threading
+import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
@@ -13,7 +14,7 @@ import db
 
 _RUNNING = set()
 _LOCK = threading.Lock()
-_POOL = ThreadPoolExecutor(8)   # a whole day at once; Scrapingdog calls are capped separately (sources semaphore, 429 retry)
+_POOL = ThreadPoolExecutor(4)   # a whole day at once; Scrapingdog calls are capped separately (sources semaphore, 429 retry)
 _GEO = {}
 
 
@@ -73,8 +74,13 @@ def _run(card_id, item, city, veg, db_path):
         geo = geocode(city)
         if not geo:
             return
-        data = compare_engine.compare_card(item["name"], item.get("restaurant_name") or "",
-                                           float(item.get("price") or 0), city, geo[0], geo[1], veg=veg)
+        for attempt in range(3):
+            data = compare_engine.compare_card(item["name"], item.get("restaurant_name") or "",
+                                               float(item.get("price") or 0), city, geo[0], geo[1], veg=veg)
+            # a rate-limited part isn't "not found": try again rather than store the gap (finished parts are cached)
+            if not any("429" in str(v) for k, v in data.items() if k.endswith("_error")):
+                break
+            time.sleep(20)
         conn = db.get_conn(db_path)
         try:
             # the card may have been rebuilt away meanwhile: then there's nothing to attach to

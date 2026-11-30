@@ -107,6 +107,35 @@ def _init_runtime():
 
 _CATALOG_CACHE = {}    # cache_key -> [Dish]
 _CATALOG_AT = {}       # cache_key -> fetch time (live TTL)
+# Saved to disk so a restart doesn't re-run ~26 Swiggy searches (Swiggy 429s fast), and a rate-limited
+# refetch falls back to the last good menus instead of failing the whole plan.
+_CATALOG_FILE = __import__("pathlib").Path(__file__).parent / "data" / "catalog_cache.pkl"
+
+
+def _load_catalog_file():
+    import pickle
+    try:
+        with open(_CATALOG_FILE, "rb") as f:
+            saved = pickle.load(f)   # shortcut: our own file in a git-ignored folder; never load one from elsewhere
+        for k, (at, dishes) in saved.items():
+            _CATALOG_CACHE.setdefault(k, dishes)
+            _CATALOG_AT.setdefault(k, at)
+    except FileNotFoundError:
+        pass
+    except Exception as e:  # noqa: BLE001 — a bad cache file just means fetching again
+        print(f"[catalog] saved cache unreadable: {e}")
+
+
+def _save_catalog_file():
+    import pickle
+    try:
+        _CATALOG_FILE.parent.mkdir(exist_ok=True)
+        tmp = _CATALOG_FILE.with_suffix(".tmp")
+        with open(tmp, "wb") as f:
+            pickle.dump({k: (_CATALOG_AT.get(k, 0), v) for k, v in _CATALOG_CACHE.items()}, f)
+        tmp.replace(_CATALOG_FILE)
+    except Exception as e:  # noqa: BLE001
+        print(f"[catalog] could not save cache: {e}")
 CATALOG_TTL_S = int(os.environ.get("CATALOG_TTL_S", "1800"))
 
 import hf_backup
@@ -189,6 +218,8 @@ def get_catalog(veg_only=False, high_protein=False):
            + f"@{STATE['address_id']}")
     # live menus go stale (sold out, closed); refetch after the TTL so the daily
     # on-open stale check sees it. A failed refetch keeps the old pool.
+    if key not in _CATALOG_CACHE and _live():
+        _load_catalog_file()   # after a restart: menus fetched in the last TTL are still good
     expired = _live() and _time.time() - _CATALOG_AT.get(key, 0) > CATALOG_TTL_S
     if key not in _CATALOG_CACHE or expired:
         # Pass the CURRENT address explicitly — the fetcher's own address_id
@@ -203,7 +234,11 @@ def get_catalog(veg_only=False, high_protein=False):
                 raise RuntimeError("live catalog fetch returned no dishes")
             _CATALOG_CACHE[key] = fresh
             _CATALOG_AT[key] = _time.time()
+            if _live():
+                _save_catalog_file()
         except Exception:
+            if key not in _CATALOG_CACHE and _live():
+                _load_catalog_file()   # Swiggy refused (often a 429): plan from the last good menus
             if key not in _CATALOG_CACHE:
                 raise
     return _CATALOG_CACHE[key]

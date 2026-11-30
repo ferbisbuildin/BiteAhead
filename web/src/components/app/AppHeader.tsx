@@ -45,7 +45,7 @@ export function AppHeader({ address }: { address: SwiggyAddress | null }) {
           {/* Tagline is a fixed-width string; hide it below md so the header
               never outgrows a phone viewport (the status pill must survive). */}
           <p className="hidden text-sm leading-[1.4] text-muted-foreground md:block">
-            Your four meals a day, picked from Swiggy
+            Every meal, priced on every app
           </p>
         </div>
       </div>
