@@ -1258,16 +1258,16 @@ export function TodayView({
             <ThinkingOrb state="composing" size={64} color="#FF7A3D" />
             <div>
               <p className="font-extrabold">
-                Picking today&apos;s meals from restaurants near you
+                Planning today&apos;s meals and pricing them everywhere
               </p>
               <p className="text-sm text-muted-foreground">
-                The first plan reads menus from Swiggy and can take two to three
-                minutes. After that it opens instantly.
+                The first plan reads real menus near you, then checks Zomato,
+                pickup and local places. After that it opens instantly.
               </p>
             </div>
           </div>
           <p className="sr-only" role="status">
-            Finding meals near you on Swiggy
+            Planning meals and comparing prices
           </p>
           <Skeleton className="h-16 w-2/3 rounded-xl" />
           <div className="flex gap-6">
@@ -1596,7 +1596,7 @@ export function TodayView({
             <input
               name="ask"
               aria-label="Ask BiteAhead"
-              placeholder="Ask BiteAhead anything about today's meals"
+              placeholder="Craving something? We'll find it cheapest across apps"
               className="min-w-0 flex-1 bg-transparent py-2 text-[15px] outline-none placeholder:text-muted-foreground"
             />
             <label
@@ -1986,7 +1986,7 @@ export function TodayView({
           </div>
           {liked.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              Order or rate a meal and BiteAhead starts learning.
+              Order or rate a meal and BiteAhead learns what you like and what you'd pay.
             </p>
           ) : (
             <ul className="flex flex-wrap gap-1.5">
@@ -2061,9 +2061,9 @@ export function TodayView({
                 </button>
               </div>
               <p className="text-xs text-muted-foreground">
-                Ask for a craving or the best spot for a dish anywhere, log what
-                you ate at home, or tell me what to stop suggesting. I never
-                place orders; you do.
+                Ask for any dish and get its price on every app, the best local
+                spot for it, log what you ate at home, or tell me what to stop
+                suggesting. I never place orders; you do.
               </p>
               <div
                 className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto text-sm"
@@ -2388,7 +2388,7 @@ export function TodayView({
                 <Input
                   ref={chatInput}
                   aria-label="Message"
-                  placeholder="Ask for a craving or log a meal"
+                  placeholder="A dish, a craving, or a meal to log"
                   value={msg}
                   onChange={(e) => setMsg(e.target.value)}
                 />

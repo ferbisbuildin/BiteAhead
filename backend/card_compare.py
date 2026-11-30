@@ -13,7 +13,7 @@ import db
 
 _RUNNING = set()
 _LOCK = threading.Lock()
-_POOL = ThreadPoolExecutor(3)   # Scrapingdog calls inside are capped separately (sources semaphore)
+_POOL = ThreadPoolExecutor(8)   # a whole day at once; Scrapingdog calls are capped separately (sources semaphore, 429 retry)
 _GEO = {}
 
 

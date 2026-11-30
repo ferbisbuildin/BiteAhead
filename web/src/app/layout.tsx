@@ -29,11 +29,11 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "BiteAhead — today's meals, sorted",
+    default: "BiteAhead — every meal, at its cheapest",
     template: "%s · BiteAhead",
   },
   description:
-    "BiteAhead picks breakfast, lunch, snack and dinner for you every day from Swiggy and Instamart, inside your budget, diet and allergies.",
+    "BiteAhead plans your day's meals and prices each one across Swiggy, Zomato, direct pickup and local places, with coupons applied, inside your budget, diet and allergies.",
 };
 
 export const viewport: Viewport = {

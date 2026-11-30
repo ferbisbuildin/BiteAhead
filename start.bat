@@ -57,7 +57,17 @@ if %errorlevel%==0 (
   echo The website is already running on port %FRONTEND_PORT%. Using it.
   goto :wait_for_servers
 )
-start "BiteAhead website" /D "%CD%\web" cmd /k "node node_modules\next\dist\bin\next dev --port %FRONTEND_PORT%"
+rem A production build opens pages instantly; dev mode compiles each page on first visit.
+rem Rebuilt on every start so code changes show up.
+echo Building the website (about a minute)...
+pushd web
+call node node_modules\next\dist\bin\next build
+if errorlevel 1 (
+  popd
+  goto :website_install_failed
+)
+popd
+start "BiteAhead website" /D "%CD%\web" cmd /k "node node_modules\next\dist\bin\next start --port %FRONTEND_PORT%"
 echo Started the website in the "BiteAhead website" window.
 
 :wait_for_servers

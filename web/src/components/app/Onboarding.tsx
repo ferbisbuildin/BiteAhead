@@ -181,14 +181,14 @@ export function Onboarding({
 
         <h1 className="ob-step font-heading text-3xl font-extrabold tracking-[-0.02em] text-foreground">
           {showConnect
-            ? "Your meals for today, already picked"
+            ? "Every meal, at its cheapest"
             : pickAddress
               ? "Where should we deliver?"
               : "What should we call you?"}
         </h1>
         <p className="ob-step mt-2 text-sm leading-[1.4] text-muted-foreground">
           {showConnect
-            ? "BiteAhead picks breakfast, lunch, a snack and dinner from Swiggy restaurants near you, inside your budget, diet and allergies. Connect Swiggy to see real dishes and prices."
+            ? "BiteAhead plans breakfast, lunch, a snack and dinner, then prices each meal on Swiggy, Zomato, pickup with a rider and local places, coupons included. Connect Swiggy to start from your real restaurants."
             : pickAddress
               ? "Tell us your name and pick a saved Swiggy address. Next you'll set your diet, allergies and budget."
               : "Tell us your name. Next you'll set your diet, allergies and budget."}

@@ -26,7 +26,7 @@ class ScrapingdogError(Exception):
 
 CACHE_S = 6 * 3600  # repeat searches cost no credits and return instantly
 # the account allows this many requests in flight; one search fans out wider than that
-_slots = threading.BoundedSemaphore(int(os.environ.get("SCRAPINGDOG_CONCURRENCY", 5)))
+_slots = threading.BoundedSemaphore(int(os.environ.get("SCRAPINGDOG_CONCURRENCY", 15)))
 
 
 def _sd(path, **params):

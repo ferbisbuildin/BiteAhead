@@ -82,6 +82,12 @@ export function CompareStrip({ swiggyPrice, data }: { swiggyPrice: number; data:
           phone={data.local.phone}
         />
       )}
+      <motion.li
+        variants={{ hidden: { opacity: 0 }, show: { opacity: 1 } }}
+        className="px-3 py-1.5 text-[10px] font-semibold text-muted-foreground"
+      >
+        Zomato, pickup and local prices found with Scrapingdog
+      </motion.li>
     </motion.ul>
   );
 }
